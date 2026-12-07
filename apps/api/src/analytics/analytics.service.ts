@@ -12,18 +12,17 @@ import type {
   ScheduledReportConfig,
   ScheduledReportResult,
 } from '@velar/types';
-import { NotificationType } from '@velar/types';
+import { NotificationType, TransferStatus } from '@velar/types';
 import { SupabaseService } from '../common/supabase/supabase.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AnalyticsDataService } from './analytics-data.service';
 import { renderSnapshotCsv } from './csv/analytics-csv';
+import { renderTransfersCsv } from './csv/transfers-csv';
 import { applyScope, buildAnalyticsSnapshot, evaluateAlertRules } from './engine';
 import { renderAnalyticsPdf } from './pdf/analytics-pdf';
 import { SCHEDULED_REPORT_GENERATOR, ScheduledReportGenerator } from './scheduled-report/scheduled-report-generator.interface';
 
 const AUTHORITY: Role[] = ['tse', 'admin'];
-/** Legacy CSV columns, kept for the (unchanged) transfer-detail drill-down export. */
-const CSV_HEADERS = ['bond_id', 'transfer_date', 'seller_name', 'buyer_name', 'amount_colones', 'party_name'] as const;
 
 @Injectable()
 export class AnalyticsService {
@@ -339,8 +338,8 @@ export class AnalyticsService {
     return [...agg.values()].sort((a, b) => b.volume - a.volume).slice(0, limit);
   }
 
-  /** CSV legado de transferencias liberadas con nombres, para auditores externos. Solo rol TSE. */
-  async exportTransfersCsv(role: Role, format: string | undefined) {
+  /** CSV de transferencias completadas (`liberada`) con nombres, para auditores del TSE. Solo rol TSE. */
+  async exportTransfersCsv(role: Role, format: string | undefined = 'csv') {
     if (role !== 'tse') throw new ForbiddenException('Solo TSE');
     if (format !== 'csv') throw new BadRequestException('format=csv requerido');
 
@@ -348,30 +347,30 @@ export class AnalyticsService {
       .from('transfers')
       .select(`
         amount,
+        status,
         created_at,
         from_profile:profiles!transfers_from_owner_fkey(full_name),
         to_profile:profiles!transfers_to_owner_fkey(full_name),
         bonds(bond_id, parties(name))
       `)
-      .eq('status', 'liberada')
+      .eq('status', TransferStatus.LIBERADA)
       .order('created_at', { ascending: true });
 
     if (error) throw new BadRequestException(error.message);
 
-    const rows = ((data ?? []) as any[]).map((t) => [
-      t.bonds?.bond_id ?? '',
-      (t.created_at ?? '').slice(0, 10),
-      t.from_profile?.full_name ?? '',
-      t.to_profile?.full_name ?? '',
-      Number(t.amount) || 0,
-      t.bonds?.parties?.name ?? '',
-    ]);
+    const completed = ((data ?? []) as any[]).filter(
+      (t) => t.status === undefined || t.status === TransferStatus.LIBERADA,
+    );
 
-    return `\uFEFF${[CSV_HEADERS.join(','), ...rows.map((row) => row.map((cell) => this.csvCell(cell)).join(','))].join('\r\n')}\r\n`;
-  }
-
-  private csvCell(value: string | number): string {
-    const s = String(value);
-    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    return renderTransfersCsv(
+      completed.map((t) => ({
+        bondId: t.bonds?.bond_id ?? '',
+        transferDate: (t.created_at ?? '').slice(0, 10),
+        sellerName: t.from_profile?.full_name ?? '',
+        buyerName: t.to_profile?.full_name ?? '',
+        amountColones: Number(t.amount) || 0,
+        partyName: t.bonds?.parties?.name ?? '',
+      })),
+    );
   }
 }

@@ -65,6 +65,19 @@ export class AnalyticsController {
     });
   }
 
+  // ─── Completed transfers CSV export for TSE auditors (issue #154) ──────────
+
+  @Get('transfers/export')
+  @Roles('tse')
+  async exportTransfers(@CurrentUser() user: any) {
+    const csv = await this.analytics.exportTransfersCsv(user.profile?.role as Role, 'csv');
+    const filename = `velar-transfers-${new Date().toISOString().slice(0, 10)}.csv`;
+    return new StreamableFile(Buffer.from(csv, 'utf-8'), {
+      type: 'text/csv; charset=utf-8',
+      disposition: `attachment; filename="${filename}"`,
+    });
+  }
+
   // ─── Snapshot-based CSV/PDF export (issue #44) ─────────────────────────────
 
   @Get('export')

@@ -22,6 +22,11 @@ export async function downloadPdf(token: string, query: AnalyticsQuery, filename
   await apiDownload(token, `/analytics/export${withFormat(query, 'pdf')}`, filename);
 }
 
+export async function downloadTransfersCsv(token: string, filename?: string) {
+  const fallback = filename ?? `velar-transfers-${new Date().toISOString().slice(0, 10)}.csv`;
+  await apiDownload(token, '/analytics/transfers/export', fallback);
+}
+
 export async function listSavedViews(token: string): Promise<SavedView[]> {
   return apiFetch(token, 'GET', '/analytics/views');
 }
