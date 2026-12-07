@@ -36,7 +36,7 @@ type BondRow = {
 function sorobanReadErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   if (message.includes('Error(Contract, #2)')) {
-    return 'Contrato desplegado, pero initialize no terminó. La metadata on-chain todavía no está disponible.';
+    return 'Contrato desplegado, pero la inicialización no terminó. La metadata on-chain todavía no está disponible.';
   }
   if (message.includes('No se pudo leer el contrato')) {
     return 'No se pudo leer la metadata on-chain del contrato.';

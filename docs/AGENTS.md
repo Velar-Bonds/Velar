@@ -35,7 +35,7 @@ VELAR/
 ```
 
 - **Base de datos + Auth:** Supabase (Postgres + Supabase Auth).
-- **Escrow on-chain:** Trustless Work (https://docs.trustlesswork.com) sobre Stellar.
+- **Escrow on-chain:** la cuenta de escrow de VELAR retiene el token; Trustless Work (https://docs.trustlesswork.com) lleva el hito del pago con 1 USDC de testnet.
 - **Node:** se requiere Node 22+ (ver §6, bug de WebSocket en Node 20).
 
 ## 2. Regla de oro: división de responsabilidades

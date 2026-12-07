@@ -93,7 +93,7 @@ Cada paso genera una **transacción inmutable en Stellar**, auditable públicame
 | **Backend** | NestJS · TypeScript | Lógica de negocio, firma de transacciones, auditoría | **Vercel** (serverless) |
 | **Blockchain** | Stellar (capa 1) | Cada bono es un activo único; fuente de verdad de la propiedad | Stellar Testnet |
 | **Smart contracts** | Soroban · Rust · WebAssembly | Contrato `VelarBond` con metadata on-chain | Stellar Testnet |
-| **Escrow** | Trustless Work | Escrow on-chain durante el traspaso (Single-Release) | Stellar Testnet |
+| **Escrow** | Cuenta de escrow de VELAR + Trustless Work | La cuenta de escrow retiene el token del bono; Trustless Work lleva el hito del pago (Single-Release) | Stellar Testnet |
 | **Auth + Índice** | Supabase (Postgres · RLS) | Sesiones/JWT y cache de lectura; `audit_events` append-only | Supabase Cloud |
 | **Tipos** | `@velar/types` | Contrato de tipos compartido entre web y API | Monorepo |
 
@@ -107,7 +107,7 @@ Cada paso genera una **transacción inmutable en Stellar**, auditable públicame
 
 [Stellar](https://stellar.org) es una blockchain de capa 1 diseñada para movimiento de activos digitales. VELAR la eligió por tres razones:
 
-- **Activos nativos sin contrato**: cualquier cuenta puede emitir un activo único (cantidad `1`, no divisible) sin necesidad de escribir código. Cada bono es un activo así — funcionalmente idéntico a un NFT pero sin gas fees.
+- **Activos nativos sin contrato**: cualquier cuenta puede emitir un activo único (cantidad `1`, no divisible) sin necesidad de escribir código. Cada bono es un activo así — funcionalmente idéntico a un NFT pero sin gas fees. Cada bono nuevo sale de **su propia cuenta emisora**, que se bloquea (`masterWeight: 0`) en la misma transacción de emisión: nadie puede emitir una segunda unidad. Los bonos emitidos antes de este cambio siguen con la cuenta emisora de la plataforma.
 - **Finality en ~5 segundos**: las transacciones son definitivas, sin reorganizaciones de bloque.
 - **Fees mínimos**: fracciones de centavo por operación (no hay costos impredecibles como en Ethereum).
 
@@ -145,11 +145,11 @@ Si `SOROBAN_VELAR_BOND_WASM_HASH` no está configurado, el sistema usa solo Clas
 
 [Trustless Work](https://trustlesswork.com) es una API que despliega **contratos Soroban de escrow** sobre Stellar. Cuando un vendedor acepta una oferta:
 
-1. VELAR llama a Trustless Work para crear un contrato escrow (Single-Release).
-2. El token del bono entra al contrato y queda **bloqueado** hasta que se cumplan las condiciones.
-3. Al confirmar el pago, el contrato libera el token al comprador y registra la transacción como `milestone approved`.
+1. El token del bono pasa a la **cuenta de escrow de VELAR** (la "canasta") y queda bloqueado ahí hasta que el vendedor confirme el pago.
+2. Si Trustless Work está configurado, VELAR crea además un contrato escrow Single-Release y el comprador deposita **1 USDC de testnet** que representa el pago (TW en dev solo acepta USDC). El pago real del bono es en colones, fuera de la cadena.
+3. Al confirmar el pago, la canasta entrega el token al comprador y Trustless Work aprueba el hito y paga el USDC al vendedor. Si la venta se cancela, el token vuelve al vendedor y el USDC al comprador.
 
-Esto deja una **huella pública on-chain** de todo el lifecycle del trade: `deployed → milestone completed → milestone approved`. Cualquier persona puede verificarlo abriendo el `escrow_contract_id` en [stellar.expert](https://stellar.expert/explorer/testnet).
+Esto deja una **huella pública on-chain** del trade: `deployed → milestone completed → milestone approved`. Cualquier persona puede verificarlo abriendo el `escrow_contract_id` en [stellar.expert](https://stellar.expert/explorer/testnet). Trustless Work es opcional: si falla o no está configurado, la venta sigue solo con la canasta.
 
 ---
 

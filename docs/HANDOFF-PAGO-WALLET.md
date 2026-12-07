@@ -28,7 +28,7 @@
 | **Front marketplace** | `PaymentMethodPicker`, oferta con `paymentMethod` |
 | **Front negociaciones** | Botón “Pagar con wallet (USDC)” si `status === aceptada` y `payment_method === wallet` |
 | **Wallet Freighter** | `WalletProvider`, `ConnectWalletButton`, `PATCH /users/me/wallet` |
-| **Red** | Soporte testnet/mainnet vía env (`STELLAR_NETWORK`, `NEXT_PUBLIC_STELLAR_NETWORK`) |
+| **Red** | API: testnet/mainnet vía `STELLAR_NETWORK`. Front: **testnet fijo** en `lib/stellar.ts` y `lib/wallet.tsx` (`NEXT_PUBLIC_STELLAR_NETWORK` todavía no se usa) |
 | **Docs** | `docs/WEB3.md` (sección métodos de pago + wallet negociado) |
 
 ### Archivos clave
@@ -193,8 +193,8 @@ En **velar-api (Vercel)** debe existir `STELLAR_WALLETS_JSON` con el JSON de cus
 
 | Entorno | API | Front | Freighter |
 |---------|-----|-------|-----------|
-| Testnet (default) | `STELLAR_NETWORK=testnet` | `NEXT_PUBLIC_STELLAR_NETWORK` unset o `testnet` | TESTNET |
-| Mainnet | `STELLAR_NETWORK=mainnet` | `NEXT_PUBLIC_STELLAR_NETWORK=mainnet` | PUBLIC |
+| Testnet (default) | `STELLAR_NETWORK=testnet` | testnet fijo | TESTNET |
+| Mainnet | `STELLAR_NETWORK=mainnet` | **no soportado todavía** (testnet fijo) | PUBLIC |
 
 Si API está en testnet y Freighter en PUBLIC (o al revés), firma o submit fallan.
 
@@ -245,7 +245,7 @@ USDC testnet: el backend puede provisionar en otros flujos (`provisionUsdc`); ve
 
 ### Fase 3 — Mainnet (cuando toque)
 
-- [ ] `STELLAR_NETWORK=mainnet` + `NEXT_PUBLIC_STELLAR_NETWORK=mainnet`
+- [ ] Leer la red del front desde `NEXT_PUBLIC_STELLAR_NETWORK` (hoy testnet fijo) y usar `STELLAR_NETWORK=mainnet` en la API
 - [ ] USDC issuer mainnet configurado en backend (ver `stellar-bond.service.ts` / env)
 - [ ] Sin Friendbot; wallets con XLM + USDC reales
 - [ ] Documentar en `.env.example` del front las vars de red
@@ -314,7 +314,7 @@ SUPABASE_SERVICE_ROLE_KEY=...
 NEXT_PUBLIC_API_URL=https://velar-api.vercel.app/api
 NEXT_PUBLIC_SUPABASE_URL=...
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=...
-NEXT_PUBLIC_STELLAR_NETWORK=testnet   # o mainnet
+# NEXT_PUBLIC_STELLAR_NETWORK         # pendiente: el front tiene testnet fijo
 # NEXT_PUBLIC_SELF_CUSTODY=1           # solo para firma vendedor alternativa; NO requerido para pagar como comprador
 ```
 
