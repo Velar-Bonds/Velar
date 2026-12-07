@@ -185,14 +185,14 @@ describe('TrustlessWorkService', () => {
       await expect(service.releaseFunds('CESCROW123')).resolves.toBe('tx-release-001');
     });
 
-    it('returnToSeller opens a dispute and resolves it in favor of the seller', async () => {
+    it('refundBuyer opens a dispute and returns the deposited USDC to the buyer', async () => {
       const service = createService();
       mockFetchJson({ unsignedTransaction: 'UNSIGNED_DISPUTE_XDR' });
       mockFetchJson({ hash: 'tx-dispute-001' });
       mockFetchJson({ unsignedTransaction: 'UNSIGNED_RESOLVE_XDR' });
       mockFetchJson({ hash: 'tx-resolve-001' });
 
-      const txHash = await service.returnToSeller('CESCROW123', 'GSELLER123');
+      const txHash = await service.refundBuyer('CESCROW123', 'GBUYER123', 1);
 
       expect(txHash).toBe('tx-resolve-001');
       expect(fetchMock).toHaveBeenCalledTimes(4);
@@ -200,7 +200,7 @@ describe('TrustlessWorkService', () => {
       expect(JSON.parse(resolveInit.body)).toEqual({
         contractId: 'CESCROW123',
         disputeResolver: 'GPLATFORMADDRESS1234567890',
-        distributions: [{ address: 'GSELLER123', amount: 1 }],
+        distributions: [{ address: 'GBUYER123', amount: 1 }],
       });
     });
   });
