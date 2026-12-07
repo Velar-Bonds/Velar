@@ -5,19 +5,18 @@ import { StellarBondService } from './stellar-bond.service';
 import { NETWORK_PASSPHRASE, explorerContractUrl, explorerTxUrl } from './stellar.config';
 
 /**
- * Trustless Work como escrow REAL del token del bono.
+ * Trustless Work como escrow del pago simbólico de la venta.
  *
- * El contrato Soroban de TW custodia físicamente el token durante la venta:
- *   deployEscrow    → contrato creado con buyer como receiver y bond asset como trustline
- *   fundEscrow      → vendedor deposita 1 unidad del token bono en el contrato
- *   markCompleted   → comprador registra pago off-chain (evidencia hasheada)
+ * TW en dev solo acepta USDC, así que su contrato custodia 1 USDC de testnet que
+ * representa el pago; el token del bono lo retiene la canasta (StellarBondService):
+ *   deployEscrow     → contrato con el vendedor como receiver del USDC
+ *   fundEscrow       → comprador deposita el USDC en el contrato
+ *   markCompleted    → comprador registra pago off-chain (evidencia hasheada)
  *   approveMilestone → plataforma aprueba
- *   releaseFunds    → TW mueve el token al comprador automáticamente
+ *   releaseFunds     → TW paga el USDC al vendedor
  *
- * Para cancelaciones/retornos:
- *   disputeEscrow + resolveDispute → TW devuelve el token al vendedor
- *
- * El registro de precio en VCRC sigue como tx Stellar separada (analytics).
+ * Para cancelaciones:
+ *   disputeEscrow + resolveDispute → TW devuelve el USDC al comprador
  */
 @Injectable()
 export class TrustlessWorkService {
@@ -70,7 +69,7 @@ export class TrustlessWorkService {
 
   /**
    * Despliega el contrato escrow Single-Release de TW.
-   * El token del bono es el asset custodiado; el comprador es el receiver.
+   * Custodia el USDC simbólico del pago; el vendedor es el receiver.
    */
   async deployEscrow(input: {
     bondId: string;
@@ -185,7 +184,7 @@ export class TrustlessWorkService {
   }
 
   /**
-   * TW libera el token del bono al comprador (receiver del contrato).
+   * TW paga el USDC custodiado al vendedor (receiver del contrato).
    * Se llama después de approveMilestone.
    */
   async releaseFunds(contractId: string): Promise<string> {
@@ -202,10 +201,11 @@ export class TrustlessWorkService {
   }
 
   /**
-   * Cancela el escrow abriendo una disputa y resolviéndola a favor del vendedor.
-   * El token del bono vuelve al vendedor (serviceProvider del contrato).
+   * Cancela el escrow abriendo una disputa y resolviéndola a favor del comprador:
+   * el USDC que depositó en fundEscrow vuelve a su cuenta. El token del bono no
+   * está en este contrato (lo retiene la canasta), así que no se toca acá.
    */
-  async returnToSeller(contractId: string, sellerAddress: string): Promise<string> {
+  async refundBuyer(contractId: string, buyerAddress: string, amountUsdc: number): Promise<string> {
     // 1. Abrir disputa (firmado por la plataforma como disputeResolver)
     const { unsignedTransaction: disputeXdr } = await this.call<{ unsignedTransaction: string }>(
       '/escrow/single-release/dispute-escrow',
@@ -216,17 +216,17 @@ export class TrustlessWorkService {
     );
     await this.signAndSubmit(disputeXdr, this.platformAddress);
 
-    // 2. Resolver disputa devolviendo el token completo al vendedor
+    // 2. Resolver la disputa devolviendo al comprador todo lo que depositó
     const { unsignedTransaction: resolveXdr } = await this.call<{ unsignedTransaction: string }>(
       '/escrow/single-release/resolve-dispute',
       {
         contractId,
         disputeResolver: this.platformAddress,
-        distributions: [{ address: sellerAddress, amount: 1 }],
+        distributions: [{ address: buyerAddress, amount: amountUsdc }],
       },
     );
     const { txHash } = await this.signAndSubmit(resolveXdr, this.platformAddress);
-    this.logger.log(`TW returnToSeller OK: ${txHash} (contrato ${contractId})`);
+    this.logger.log(`TW refundBuyer OK: ${txHash} (contrato ${contractId})`);
     return txHash;
   }
 
