@@ -75,6 +75,8 @@ pub struct InitArgs {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u32)]
 pub enum Error {
+    /// Ya no se usa desde que la inicialización va en el constructor; se conserva
+    /// para no cambiar los códigos de error existentes.
     AlreadyInitialized = 1,
     NotInitialized = 2,
     NotOwner = 3,
@@ -91,16 +93,13 @@ pub struct VelarBond;
 
 #[contractimpl]
 impl VelarBond {
-    /// Despliega el bono con todos sus atributos. Solo el TSE puede invocarla
-    /// (la firma del TSE se requiere). Se llama UNA SOLA VEZ por contrato.
-    pub fn initialize(env: Env, tse: Address, args: InitArgs) {
+    /// Constructor: corre en la misma transacción del despliegue, así nadie puede
+    /// inicializar el contrato antes que el TSE. Requiere la firma del TSE.
+    pub fn __constructor(env: Env, tse: Address, args: InitArgs) {
         // El TSE autoriza la emisión.
         tse.require_auth();
 
         let storage = env.storage().instance();
-        if storage.has(&DataKey::Tse) {
-            panic_with_error!(&env, Error::AlreadyInitialized);
-        }
 
         let details = BondDetails {
             bond_id: args.bond_id.clone(),
@@ -182,9 +181,14 @@ impl VelarBond {
     }
 
     /// El dueño marca el bono "en escrow" (publicado al marketplace).
+    /// Solo desde Active: un bono congelado o cancelado no se puede publicar.
     pub fn set_in_escrow(env: Env) {
         let details = Self::require_details(&env);
         details.current_owner.require_auth();
+        Self::require_not_locked(&env, &details);
+        if details.status != Status::Active {
+            panic_with_error!(&env, Error::InvalidStatus);
+        }
         let mut updated = details;
         updated.status = Status::InEscrow;
         env.storage().instance().set(&DataKey::Details, &updated);
@@ -192,9 +196,11 @@ impl VelarBond {
     }
 
     /// El dueño regresa el bono a estado activo (lo retira del marketplace).
+    /// No sirve para descongelar: eso solo lo hace el TSE con `unfreeze`.
     pub fn set_active(env: Env) {
         let details = Self::require_details(&env);
         details.current_owner.require_auth();
+        Self::require_not_locked(&env, &details);
         let mut updated = details;
         updated.status = Status::Active;
         env.storage().instance().set(&DataKey::Details, &updated);
@@ -242,6 +248,16 @@ impl VelarBond {
             .instance()
             .get::<DataKey, BondDetails>(&DataKey::Details)
             .unwrap_or_else(|| panic_with_error!(env, Error::NotInitialized))
+    }
+
+    /// Falla si el bono está congelado (Frozen) o cancelado (InvalidStatus).
+    fn require_not_locked(env: &Env, details: &BondDetails) {
+        if details.status == Status::Frozen {
+            panic_with_error!(env, Error::Frozen);
+        }
+        if details.status == Status::Cancelled {
+            panic_with_error!(env, Error::InvalidStatus);
+        }
     }
 
     fn require_tse(env: &Env) {

@@ -8,10 +8,10 @@ actual, partido emisor, hash del documento, estado. Postgres queda como índice/
 
 Cada bono tiene su propio contrato con:
 
-- `initialize(...)` — solo el TSE puede crear el bono con todos los atributos
+- `__constructor(tse, args)` — corre al desplegar, en la misma transacción; requiere la firma del TSE
 - `transfer(to)` — el dueño actual transfiere el bono a otra wallet
 - `freeze()` / `unfreeze()` — solo el TSE puede congelar/descongelar
-- `set_in_escrow()` / `set_active()` — el dueño publica o retira del marketplace
+- `set_in_escrow()` / `set_active()` — el dueño publica o retira del marketplace; no sirven sobre un bono congelado o cancelado
 - `details()` — lectura pública de todos los atributos
 - `current_owner()` — dueño actual on-chain
 - `status()` — Active / InEscrow / Frozen / Sold / Cancelled
@@ -88,8 +88,8 @@ El backend de VELAR detecta automáticamente si `SOROBAN_VELAR_BOND_WASM_HASH`
 está definido en `.env`:
 
 - **Si está definido**: cuando el TSE aprueba una solicitud, en lugar de emitir
-  un Classic Asset, despliega una instancia del contrato Soroban y llama a
-  `initialize(...)` con todos los atributos del bono.
+  un Classic Asset, despliega una instancia del contrato Soroban pasando todos
+  los atributos del bono al constructor, en una sola transacción.
 - **Si no está definido**: usa el flujo Classic Asset actual.
 
 Esto permite migrar gradualmente sin romper los bonos viejos.
@@ -100,8 +100,8 @@ Esto permite migrar gradualmente sin romper los bonos viejos.
 ┌─────────────────┐         ┌──────────────────────────┐
 │  NestJS API     │         │  Stellar Testnet         │
 │                 │         │                          │
-│  approve() ─────┼────────►│  1. deploy contract      │
-│                 │         │  2. initialize(...)      │
+│  approve() ─────┼────────►│  deploy + constructor    │
+│                 │         │  (tse, args)             │
 │  ┌───────────┐  │         │     ├─ monto             │
 │  │ Postgres  │◄─┼─events──┤     ├─ partido           │
 │  │ (cache)   │  │         │     ├─ certificate hash  │

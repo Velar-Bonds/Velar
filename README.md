@@ -135,7 +135,7 @@ pub struct BondDetails {
 }
 ```
 
-**Funciones del contrato:** `initialize`, `transfer`, `freeze/unfreeze`, `set_in_escrow/set_active`, `details`, `current_owner`, `status`.
+**Funciones del contrato:** `__constructor`, `transfer`, `freeze/unfreeze`, `set_in_escrow/set_active`, `details`, `current_owner`, `status`.
 
 Si `SOROBAN_VELAR_BOND_WASM_HASH` no está configurado, el sistema usa solo Classic Assets (modo por defecto en desarrollo).
 
