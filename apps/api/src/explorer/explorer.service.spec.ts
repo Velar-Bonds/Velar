@@ -91,6 +91,7 @@ describe('ExplorerService', () => {
         total: 42,
         page: 1,
         limit: 20,
+        totalPages: 3,
       });
       expect(result.soroban_nfts.total).toBe(5);
       expect(result.trustless_work_contracts.total).toBe(7);

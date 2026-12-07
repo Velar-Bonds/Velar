@@ -42,4 +42,5 @@ export declare function paginatedSchema<T extends z.ZodTypeAny>(item: T): z.ZodO
     total: z.ZodNumber;
     page: z.ZodNumber;
     limit: z.ZodNumber;
+    totalPages: z.ZodNumber;
 }, z.core.$strip>;

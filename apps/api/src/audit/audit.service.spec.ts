@@ -391,3 +391,54 @@ describe('AuditService', () => {
     });
   });
 });
+
+describe('AuditService.getRecentEvents (pagination)', () => {
+  let service: AuditService;
+  let fromMock: jest.Mock;
+
+  beforeEach(async () => {
+    fromMock = jest.fn();
+    const mod = await Test.createTestingModule({
+      providers: [
+        AuditService,
+        { provide: SupabaseService, useValue: { admin: { from: fromMock } } },
+      ],
+    }).compile();
+
+    service = mod.get(AuditService);
+  });
+
+  function buildChain(rows: unknown[], count: number) {
+    const range = jest.fn().mockResolvedValue({ data: rows, count, error: null });
+    const order = jest.fn(() => ({ range }));
+    const select = jest.fn(() => ({ order }));
+    return { select, order, range };
+  }
+
+  it('computes page 1 and page 2 ranges and preserves total count across pages', async () => {
+    const page1Chain = buildChain([{ id: 'ev-1' }], 55);
+    fromMock.mockReturnValueOnce(page1Chain);
+    const res1 = await service.getRecentEvents(undefined, undefined);
+    expect(fromMock).toHaveBeenCalledWith('audit_events');
+    expect(page1Chain.select).toHaveBeenCalledWith(expect.any(String), { count: 'exact' });
+    expect(page1Chain.order).toHaveBeenCalledWith('created_at', { ascending: false });
+    expect(page1Chain.range).toHaveBeenCalledWith(0, 19);
+    expect(res1).toEqual({ data: [{ id: 'ev-1' }], total: 55, page: 1, limit: 20, totalPages: 3 });
+
+    const page2Chain = buildChain([{ id: 'ev-21' }], 55);
+    fromMock.mockReturnValueOnce(page2Chain);
+    const res2 = await service.getRecentEvents('2', '20');
+    expect(page2Chain.range).toHaveBeenCalledWith(20, 39);
+    expect(res2).toEqual({ data: [{ id: 'ev-21' }], total: 55, page: 2, limit: 20, totalPages: 3 });
+  });
+
+  it('clamps invalid page and limit values', async () => {
+    const chain = buildChain([], 0);
+    fromMock.mockReturnValueOnce(chain);
+
+    const res = await service.getRecentEvents('-1', '250');
+
+    expect(chain.range).toHaveBeenCalledWith(0, 99);
+    expect(res).toEqual({ data: [], total: 0, page: 1, limit: 100, totalPages: 0 });
+  });
+});

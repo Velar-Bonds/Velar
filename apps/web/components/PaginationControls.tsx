@@ -4,12 +4,17 @@ type Props = {
   page: number;
   limit: number;
   total: number;
+  totalPages?: number;
   onPageChange: (page: number) => void;
   disabled?: boolean;
 };
 
-export function PaginationControls({ page, limit, total, onPageChange, disabled }: Props) {
-  const totalPages = Math.max(1, Math.ceil(total / limit) || 1);
+export function PaginationControls({ page, limit, total, totalPages: totalPagesProp, onPageChange, disabled }: Props) {
+  const computedTotalPages =
+    typeof totalPagesProp === 'number' && totalPagesProp > 0
+      ? totalPagesProp
+      : Math.ceil(total / limit) || 1;
+  const totalPages = Math.max(1, computedTotalPages);
   const canPrev = page > 1;
   const canNext = page < totalPages;
 

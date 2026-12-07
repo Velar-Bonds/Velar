@@ -165,6 +165,7 @@ export declare const apiContracts: {
             total: z.ZodNumber;
             page: z.ZodNumber;
             limit: z.ZodNumber;
+            totalPages: z.ZodNumber;
         }, z.core.$strip>;
     };
     readonly 'bonds.requests.list': {
@@ -866,6 +867,7 @@ export declare const apiContracts: {
             total: z.ZodNumber;
             page: z.ZodNumber;
             limit: z.ZodNumber;
+            totalPages: z.ZodNumber;
         }, z.core.$strip>;
     };
     readonly 'transfers.create': {
@@ -2200,6 +2202,7 @@ export declare const apiContracts: {
             total: z.ZodNumber;
             page: z.ZodNumber;
             limit: z.ZodNumber;
+            totalPages: z.ZodNumber;
         }, z.core.$strip>;
     };
     readonly 'users.recipients': {

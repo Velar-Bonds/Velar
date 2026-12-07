@@ -25,5 +25,6 @@ export function paginatedSchema<T extends z.ZodTypeAny>(item: T) {
     total: z.number().int().nonnegative(),
     page: z.number().int().positive(),
     limit: z.number().int().positive(),
+    totalPages: z.number().int().nonnegative(),
   });
 }

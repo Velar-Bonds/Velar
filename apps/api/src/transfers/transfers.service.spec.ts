@@ -71,6 +71,64 @@ describe('TransfersService', () => {
       payload: { counterOfferAmount: 1500, message: 'new amount' },
     });
   });
+
+  describe('findMyTransfers (pagination)', () => {
+    function buildChain(rows: unknown[], count: number) {
+      const range = jest.fn().mockResolvedValue({ data: rows, count, error: null });
+      const eq = jest.fn();
+      const or = jest.fn();
+      const inFn = jest.fn();
+      const order = jest.fn();
+      const select = jest.fn();
+      const chain = { select, order, eq, or, in: inFn, range };
+      select.mockReturnValue(chain);
+      order.mockReturnValue(chain);
+      eq.mockReturnValue(chain);
+      or.mockReturnValue(chain);
+      inFn.mockReturnValue(chain);
+      return chain;
+    }
+
+    it('computes page 1 and page 2 ranges and preserves total across pages', async () => {
+      const page1Chain = buildChain([{ id: 't-1' }], 35);
+      fromMock.mockReturnValueOnce(page1Chain);
+      const res1 = await service.findMyTransfers('tse-1', 'tse' as never, '1', '20');
+      expect(page1Chain.select).toHaveBeenCalledWith(expect.any(String), { count: 'exact' });
+      expect(page1Chain.order).toHaveBeenCalledWith('created_at', { ascending: false });
+      expect(page1Chain.range).toHaveBeenCalledWith(0, 19);
+      expect(res1).toEqual({ data: [{ id: 't-1' }], total: 35, page: 1, limit: 20, totalPages: 2 });
+
+      const page2Chain = buildChain([{ id: 't-21' }], 35);
+      fromMock.mockReturnValueOnce(page2Chain);
+      const res2 = await service.findMyTransfers('tse-1', 'tse' as never, '2', '20');
+      expect(page2Chain.range).toHaveBeenCalledWith(20, 39);
+      expect(res2).toEqual({ data: [{ id: 't-21' }], total: 35, page: 2, limit: 20, totalPages: 2 });
+    });
+
+    it('clamps invalid page and limit values', async () => {
+      const chain = buildChain([], 0);
+      fromMock.mockReturnValueOnce(chain);
+
+      const res = await service.findMyTransfers('tse-1', 'tse' as never, '0', '999');
+
+      expect(chain.range).toHaveBeenCalledWith(0, 99);
+      expect(res).toEqual({ data: [], total: 0, page: 1, limit: 100, totalPages: 0 });
+    });
+
+    it('preserves role filters for comprador and validador', async () => {
+      const buyerChain = buildChain([{ id: 't-b1' }], 4);
+      fromMock.mockReturnValueOnce(buyerChain);
+      await service.findMyTransfers('buyer-1', 'comprador' as never, '1', '10');
+      expect(buyerChain.or).toHaveBeenCalledWith('from_owner.eq.buyer-1,to_owner.eq.buyer-1');
+      expect(buyerChain.range).toHaveBeenCalledWith(0, 9);
+
+      const validatorChain = buildChain([{ id: 't-v1' }], 2);
+      fromMock.mockReturnValueOnce(validatorChain);
+      await service.findMyTransfers('val-1', 'validador' as never, '1', '10');
+      expect(validatorChain.in).toHaveBeenCalledWith('status', ['pago_registrado', 'pago_validado']);
+      expect(validatorChain.range).toHaveBeenCalledWith(0, 9);
+    });
+  });
 });
 
 describe('TransfersService.releaseToken (on-chain)', () => {
