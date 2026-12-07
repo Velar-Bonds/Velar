@@ -60,7 +60,7 @@ describe('UsersService', () => {
 
       const result = await service.listUsers('admin', '2', '20');
 
-      expect(result).toEqual({ data: rows, total: 42, page: 2, limit: 20 });
+      expect(result).toEqual({ data: rows, total: 42, page: 2, limit: 20, totalPages: 3 });
       const q = fromMock.mock.results[0].value;
       expect(q.range).toHaveBeenCalledWith(20, 39);
     });

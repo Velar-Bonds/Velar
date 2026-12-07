@@ -27,5 +27,6 @@ function paginatedSchema(item) {
         total: zod_1.z.number().int().nonnegative(),
         page: zod_1.z.number().int().positive(),
         limit: zod_1.z.number().int().positive(),
+        totalPages: zod_1.z.number().int().nonnegative(),
     });
 }

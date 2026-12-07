@@ -25,10 +25,22 @@ export function unwrapPaginated<T>(value: T[] | PaginatedResponse<T> | unknown):
 
 export function paginationMeta(value: unknown, fallbackLength = 0) {
   if (isPaginated(value)) {
-    return { page: value.page, limit: value.limit, total: value.total };
+    const totalPages =
+      typeof value.totalPages === 'number'
+        ? value.totalPages
+        : value.limit > 0
+          ? Math.ceil(value.total / value.limit)
+          : 0;
+    return { page: value.page, limit: value.limit, total: value.total, totalPages };
   }
   const total = fallbackLength;
-  return { page: DEFAULT_PAGE, limit: total || DEFAULT_LIMIT, total };
+  const limit = total || DEFAULT_LIMIT;
+  return {
+    page: DEFAULT_PAGE,
+    limit,
+    total,
+    totalPages: total > 0 ? Math.ceil(total / limit) : 0,
+  };
 }
 
 export function paginationLabel(page: number, limit: number, total: number) {

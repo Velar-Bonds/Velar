@@ -3,6 +3,17 @@ export interface PaginatedResponse<T> {
     total: number;
     page: number;
     limit: number;
+    totalPages: number;
+}
+export interface PaginationQuery {
+    page?: number | string;
+    limit?: number | string;
+}
+export interface PaginationParams {
+    page: number;
+    limit: number;
+    from: number;
+    to: number;
 }
 export interface ApiResponse<T> {
     data: T;

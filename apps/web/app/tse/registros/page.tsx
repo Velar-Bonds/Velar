@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Filter, Search, ExternalLink, ChevronDown, ChevronUp, FileCheck, Link2 } from 'lucide-react';
 import Link from 'next/link';
 import { TSEShell } from '../../../components/TSEShell';
+import { PaginationControls } from '../../../components/PaginationControls';
 import { useSession, apiFetch } from '../../../lib/api';
 import { useCountry } from '../../../lib/country';
 import { paginatedQuery, paginationMeta, unwrapPaginated } from '../../../lib/pagination';
@@ -259,6 +260,7 @@ export default function RegistrosPage() {
               </div>
             }
           />
+          <PaginationControls page={page} limit={limit} total={total} onPageChange={setPage} />
         </div>
       </div>
     </TSEShell>
