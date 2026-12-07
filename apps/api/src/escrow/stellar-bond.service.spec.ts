@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { StellarBondService } from './stellar-bond.service';
 import { WalletService } from './wallet.service';
-import { Asset, Horizon, Keypair, Networks, TransactionBuilder, Operation, Memo, BASE_FEE } from '@stellar/stellar-sdk';
+import { Account, Asset, Horizon, Keypair, Networks, TransactionBuilder, Operation, Memo, BASE_FEE } from '@stellar/stellar-sdk';
 
 /**
  * Unit tests for StellarBondService.
@@ -23,12 +23,13 @@ describe('StellarBondService', () => {
   let accountsCallMock: jest.Mock;
 
   const ISSUER = 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5';
-  const ESCROW = 'GESCROWADDRESSXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX';
-  const BUYER = 'GBUYERADDRESSXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX';
-  const SELLER = 'GSELLERADDRESSXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX';
+  const ESCROW = Keypair.random().publicKey();
+  const BUYER = Keypair.random().publicKey();
+  const SELLER = Keypair.random().publicKey();
 
   function mockAccount(balances: Array<{ asset_code?: string; asset_issuer?: string; balance?: string }> = []) {
-    return { balances, sequence: '1' };
+    // Account real (con sequenceNumber) para que TransactionBuilder funcione.
+    return Object.assign(new Account(Keypair.random().publicKey(), '1'), { balances });
   }
 
   beforeEach(async () => {
@@ -118,51 +119,59 @@ describe('StellarBondService', () => {
   });
 
   describe('issueBond()', () => {
-    it('builds, signs and submits a payment of 1 bond unit to the owner', async () => {
-      const result = await service.issueBond('bond-42', BUYER);
+    const OWNER = Keypair.random().publicKey();
+
+    it('issues 1 unit from a new bond issuer and locks it in one transaction', async () => {
+      const result = await service.issueBond('bond-42', OWNER);
 
       expect(result.assetCode).toBe('bond42');
-      expect(result.issuer).toBe(ISSUER);
-      expect(result.owner).toBe(BUYER);
+      expect(result.issuer).not.toBe(ISSUER); // emisora propia, no la plataforma
+      expect(result.owner).toBe(OWNER);
       expect(result.txHash).toBe('TXHASH');
       expect(result.ledger).toBe(12345);
+      expect(submitTransactionMock).toHaveBeenCalledTimes(1);
 
-      // Horizon was hit for trustline + payment
-      expect(loadAccountMock).toHaveBeenCalled();
-      expect(submitTransactionMock).toHaveBeenCalled();
+      const tx = submitTransactionMock.mock.calls[0][0];
+      const ops = tx.operations;
+      expect(ops.map((o: { type: string }) => o.type)).toEqual(['createAccount', 'changeTrust', 'payment', 'setOptions']);
+      expect(ops[0].destination).toBe(result.issuer);
+      expect(ops[1].source).toBe(OWNER);
+      expect(ops[2]).toMatchObject({ source: result.issuer, destination: OWNER, amount: '1.0000000' });
+      expect(ops[3]).toMatchObject({ source: result.issuer, masterWeight: 0 });
+      // firmada por la plataforma, el dueño y la emisora
+      expect(tx.signatures).toHaveLength(3);
+    });
+
+    it('uses a different issuer for each bond', async () => {
+      const a = await service.issueBond('bond-1', OWNER);
+      const b = await service.issueBond('bond-2', OWNER);
+      expect(a.issuer).not.toBe(b.issuer);
     });
 
     it('throws when Horizon loadAccount fails (network error)', async () => {
       loadAccountMock.mockRejectedValue(new Error('ECONNREFUSED'));
-      await expect(service.issueBond('bond-42', BUYER)).rejects.toThrow('ECONNREFUSED');
+      await expect(service.issueBond('bond-42', OWNER)).rejects.toThrow('ECONNREFUSED');
     });
 
     it('throws when Horizon submitTransaction fails', async () => {
       submitTransactionMock.mockRejectedValue(new Error('Transaction failed'));
-      await expect(service.issueBond('bond-42', BUYER)).rejects.toThrow('Transaction failed');
-    });
-  });
-
-  describe('payOne() via issueBond — transaction construction', () => {
-    it('uses BASE_FEE and the configured network passphrase', async () => {
-      const builderSpy = jest.spyOn(TransactionBuilder.prototype, 'addOperation');
-      await service.issueBond('bond-99', BUYER);
-
-      expect(builderSpy).toHaveBeenCalled();
-      const op = builderSpy.mock.calls[0][0] as unknown as { type: string; destination: string; amount: string };
-      expect(op.type).toBe('payment');
-      expect(op.destination).toBe(BUYER);
-      expect(op.amount).toBe('1');
+      await expect(service.issueBond('bond-42', OWNER)).rejects.toThrow('Transaction failed');
     });
 
     it('truncates memos to 28 bytes', async () => {
-      const addMemoSpy = jest.spyOn(TransactionBuilder.prototype, 'addMemo');
-      await service.issueBond('very-long-bond-id-that-would-overflow-memo', BUYER);
-
-      expect(addMemoSpy).toHaveBeenCalled();
-      const memo = addMemoSpy.mock.calls[0][0] as { type: string; value: string };
+      await service.issueBond('very-long-bond-id-that-would-overflow-memo', OWNER);
+      const memo = submitTransactionMock.mock.calls[0][0].memo;
       expect(memo.type).toBe('text');
-      expect(Buffer.byteLength(memo.value, 'utf8')).toBeLessThanOrEqual(28);
+      expect(Buffer.byteLength(memo.value.toString(), 'utf8')).toBeLessThanOrEqual(28);
+    });
+  });
+
+  describe('bonds with their own issuer', () => {
+    it('builds explorer URLs with the bond issuer, and the platform for old bonds', () => {
+      const own = Keypair.random().publicKey();
+      expect(service.explorerUrl({ bond_id: 'bond-42', stellar_issuer_public_key: own })).toContain(own);
+      expect(service.explorerUrl({ bond_id: 'bond-42', stellar_issuer_public_key: null })).toContain(ISSUER);
+      expect(service.explorerUrl('bond-42')).toContain(ISSUER);
     });
   });
 
@@ -189,13 +198,11 @@ describe('StellarBondService', () => {
       expect(submitTransactionMock).toHaveBeenCalled();
     });
 
-    it('swallows trustline failures and still attempts the price payment path', async () => {
-      // First loadAccount (trustline check) fails; second (payment) succeeds.
-      loadAccountMock
-        .mockRejectedValueOnce(new Error('trustline failed'))
-        .mockResolvedValueOnce(mockAccount());
+    it('returns priceRecorded:false without paying when the seller trustline fails', async () => {
+      loadAccountMock.mockRejectedValueOnce(new Error('trustline failed'));
       const result = await service.recordPrice('bond-1', 10, SELLER);
-      expect(result.priceRecorded).toBe(true);
+      expect(result).toEqual({ txHash: '', priceRecorded: false });
+      expect(submitTransactionMock).not.toHaveBeenCalled();
     });
   });
 

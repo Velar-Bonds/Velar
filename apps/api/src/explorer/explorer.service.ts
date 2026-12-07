@@ -38,7 +38,7 @@ export class ExplorerService {
       twPageRes,
       twCountRes,
     ] = await Promise.all([
-      db.from('bonds').select('bond_id, status, face_value, currency, soroban_contract_id, created_at, parties(name)').order('created_at', { ascending: false }).range(from, to),
+      db.from('bonds').select('bond_id, status, face_value, currency, soroban_contract_id, stellar_issuer_public_key, created_at, parties(name)').order('created_at', { ascending: false }).range(from, to),
       db.from('bonds').select('bond_id', { count: 'exact', head: true }),
       db.from('bonds').select('face_value'),
       db.from('transfers').select('amount').eq('status', 'liberada'),
@@ -95,7 +95,7 @@ export class ExplorerService {
           face_value: b.face_value,
           currency: b.currency ?? 'CRC',
           status: b.status,
-          asset_url: explorerAssetUrl(assetCode(b.bond_id), issuer),
+          asset_url: explorerAssetUrl(assetCode(b.bond_id), b.stellar_issuer_public_key || issuer),
           soroban_contract_url: b.soroban_contract_id
             ? explorerContractUrl(b.soroban_contract_id)
             : null,
@@ -151,7 +151,7 @@ export class ExplorerService {
     const { data: bond, error } = await db
       .from('bonds')
       .select(
-        'token_id, bond_id, status, face_value, currency, document_hash, soroban_contract_id, created_at, updated_at, ' +
+        'token_id, bond_id, status, face_value, currency, document_hash, soroban_contract_id, stellar_issuer_public_key, created_at, updated_at, ' +
           'parties(name, code, stellar_wallet), profiles!bonds_current_owner_fkey(id, full_name, email, stellar_wallet)',
       )
       .eq('bond_id', bondId)
@@ -195,7 +195,7 @@ export class ExplorerService {
       current_owner: b.profiles
         ? { id: b.profiles.id, name: b.profiles.full_name, email: b.profiles.email, wallet: b.profiles.stellar_wallet ?? null }
         : null,
-      asset_url: explorerAssetUrl(assetCode(b.bond_id), issuer),
+      asset_url: explorerAssetUrl(assetCode(b.bond_id), b.stellar_issuer_public_key || issuer),
       soroban_contract_id: b.soroban_contract_id,
       soroban_contract_url: b.soroban_contract_id ? explorerContractUrl(b.soroban_contract_id) : null,
       trustless_work_contracts: trustlessWorkContracts,
@@ -221,7 +221,7 @@ export class ExplorerService {
     const db = this.supabase.admin;
     const like = `%${query}%`;
     const issuer = this.wallets.platformAddress ?? '';
-    const bondColumns = 'bond_id, status, face_value, currency, soroban_contract_id, created_at, parties(name)';
+    const bondColumns = 'bond_id, status, face_value, currency, soroban_contract_id, stellar_issuer_public_key, created_at, parties(name)';
 
     const [byBondId, partiesByName, partiesByWallet, profilesByWallet] = await Promise.all([
       db.from('bonds').select(bondColumns).ilike('bond_id', like).limit(SEARCH_RESULT_LIMIT),
@@ -255,7 +255,7 @@ export class ExplorerService {
       face_value: b.face_value,
       currency: b.currency ?? 'CRC',
       status: b.status,
-      asset_url: explorerAssetUrl(assetCode(b.bond_id), issuer),
+      asset_url: explorerAssetUrl(assetCode(b.bond_id), b.stellar_issuer_public_key || issuer),
       soroban_contract_url: b.soroban_contract_id ? explorerContractUrl(b.soroban_contract_id) : null,
       soroban_contract_id: b.soroban_contract_id,
     }));
