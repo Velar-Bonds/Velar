@@ -149,7 +149,7 @@ describe('StellarBondService', () => {
       await service.issueBond('bond-99', BUYER);
 
       expect(builderSpy).toHaveBeenCalled();
-      const op = builderSpy.mock.calls[0][0] as { type: string; destination: string; amount: string };
+      const op = builderSpy.mock.calls[0][0] as unknown as { type: string; destination: string; amount: string };
       expect(op.type).toBe('payment');
       expect(op.destination).toBe(BUYER);
       expect(op.amount).toBe('1');
