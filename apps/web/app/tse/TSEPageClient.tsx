@@ -1,9 +1,10 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ClipboardCheck, BadgeCheck, Send, Activity, ArrowRight, CheckCircle, Clock } from 'lucide-react';
+import { ClipboardCheck, BadgeCheck, Send, Activity, ArrowRight, CheckCircle, Download } from 'lucide-react';
 import { TSEShell } from '../../components/TSEShell';
 import { useSession, apiFetch } from '../../lib/api';
+import { downloadTransfersCsv } from '../../lib/analytics/client';
 import { paginationMeta, unwrapPaginated } from '../../lib/pagination';
 import { useCountry } from '../../lib/country';
 
@@ -29,6 +30,21 @@ export default function TSEPageClient() {
   const [requests, setRequests] = useState<any[]>([]);
   const [transfers, setTransfers] = useState<any[]>([]);
   const [transfersTotal, setTransfersTotal] = useState(0);
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [exportError, setExportError] = useState('');
+
+  const handleExportTransfersCsv = async () => {
+    if (!token || exportingCsv) return;
+    setExportingCsv(true);
+    setExportError('');
+    try {
+      await downloadTransfersCsv(token);
+    } catch (e: any) {
+      setExportError(e?.message ?? 'No se pudo exportar el CSV de transferencias');
+    } finally {
+      setExportingCsv(false);
+    }
+  };
 
   useEffect(() => {
     if (!token) return;
@@ -65,6 +81,16 @@ export default function TSEPageClient() {
           Panel {profile.authority.code} <span className="text-on-surface-variant">{profile.flag}</span>
         </h1>
         <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={handleExportTransfersCsv}
+            disabled={exportingCsv}
+            title="Descargar transferencias completadas en formato CSV"
+            className="flex items-center gap-2 rounded-full border border-primary/30 bg-white/80 px-4 py-2 text-sm font-semibold text-primary transition hover:border-primary hover:bg-primary/5 disabled:opacity-60"
+          >
+            <Download className="h-4 w-4" strokeWidth={2.1} />
+            {exportingCsv ? 'Exportando…' : 'Exportar CSV'}
+          </button>
           <div className="relative">
             <input placeholder="Buscar registros, solicitudes, hashes…"
               className="w-72 rounded-full border border-outline-variant/30 bg-white/70 px-4 py-2 pl-9 text-sm outline-none transition focus:border-primary/40 focus:bg-white" />
@@ -80,6 +106,14 @@ export default function TSEPageClient() {
       </header>
 
       <div className="mx-auto w-full max-w-[1280px] p-8">
+        {exportError && (
+          <div role="alert" className="mb-4 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <span>{exportError}</span>
+            <button type="button" onClick={() => setExportError('')} className="ml-4 text-xs font-semibold underline">
+              Cerrar
+            </button>
+          </div>
+        )}
         {/* Métricas */}
         <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
           {([

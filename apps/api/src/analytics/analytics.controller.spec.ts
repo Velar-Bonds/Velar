@@ -150,3 +150,60 @@ describe('AnalyticsController alert-rules RBAC (@Roles TSE/admin only)', () => {
     await request(app.getHttpServer()).get('/api/analytics/alert-rules').expect(200);
   });
 });
+
+describe('AnalyticsController transfers/export (TSE-only CSV export, issue #154)', () => {
+  let app: INestApplication;
+  let role: string;
+  const exportTransfersCsv = jest.fn();
+
+  beforeEach(async () => {
+    role = 'tse';
+    exportTransfersCsv.mockReset();
+
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [AnalyticsController],
+      providers: [{ provide: AnalyticsService, useValue: { exportTransfersCsv } }, Reflector, RolesGuard],
+    })
+      .overrideGuard(AuthGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+
+    app = module.createNestApplication();
+    const fakeAuthGuard = {
+      canActivate: (ctx: any) => {
+        ctx.switchToHttp().getRequest().user = { profile: { role } };
+        return true;
+      },
+    };
+    app.useGlobalGuards(fakeAuthGuard, module.get(RolesGuard));
+    app.setGlobalPrefix('api');
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('GET /api/analytics/transfers/export returns UTF-8 BOM CSV with velar-transfers-YYYY-MM-DD.csv filename for tse', async () => {
+    const csv = '\uFEFFbond_id,transfer_date,seller_name,buyer_name,amount_colones,party_name\r\nBONO-001,2026-06-10,Partido,José Pérez,100000,PLN\r\n';
+    exportTransfersCsv.mockResolvedValue(csv);
+    const today = new Date().toISOString().slice(0, 10);
+
+    const res = await request(app.getHttpServer()).get('/api/analytics/transfers/export').expect(200);
+
+    expect(res.headers['content-type']).toContain('text/csv');
+    expect(res.headers['content-type']).toContain('charset=utf-8');
+    expect(res.headers['content-disposition']).toBe(`attachment; filename="velar-transfers-${today}.csv"`);
+    expect(res.text).toBe(csv);
+    expect(exportTransfersCsv).toHaveBeenCalledWith('tse', 'csv');
+  });
+
+  it.each(['admin', 'emisor', 'comprador', 'recomprador', 'validador'])(
+    'rejects non-TSE role (%s) with 403 Forbidden',
+    async (forbiddenRole) => {
+      role = forbiddenRole;
+      await request(app.getHttpServer()).get('/api/analytics/transfers/export').expect(403);
+      expect(exportTransfersCsv).not.toHaveBeenCalled();
+    },
+  );
+});

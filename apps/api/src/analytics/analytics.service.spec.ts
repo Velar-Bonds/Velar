@@ -99,32 +99,75 @@ describe('AnalyticsService', () => {
   });
 
   describe('legacy exportTransfersCsv', () => {
-    it('rejects roles other than tse', async () => {
-      await expect(service.exportTransfersCsv('admin', 'csv')).rejects.toThrow(ForbiddenException);
-    });
+    it.each(['admin', 'emisor', 'comprador', 'recomprador', 'validador'] as const)(
+      'rejects non-tse role (%s) with ForbiddenException',
+      async (role) => {
+        await expect(service.exportTransfersCsv(role, 'csv')).rejects.toThrow(ForbiddenException);
+      },
+    );
 
     it('rejects formats other than csv', async () => {
       await expect(service.exportTransfersCsv('tse', 'pdf')).rejects.toThrow(BadRequestException);
     });
 
-    it('generates a CSV with the required columns for tse + format=csv', async () => {
+    it('queries only completed (liberada) transfers and filters out any non-liberada rows', async () => {
+      const chain = makeChain({
+        data: [
+          {
+            amount: 150000,
+            status: 'liberada',
+            created_at: '2026-06-10T15:30:00.000Z',
+            from_profile: { full_name: 'Partido ABC' },
+            to_profile: { full_name: 'Juan Pérez' },
+            bonds: { bond_id: 'BONO-001', parties: { name: 'Partido XYZ' } },
+          },
+          {
+            amount: 999999,
+            status: 'en_escrow',
+            created_at: '2026-06-11T10:00:00.000Z',
+            from_profile: { full_name: 'Pending Seller' },
+            to_profile: { full_name: 'Pending Buyer' },
+            bonds: { bond_id: 'BONO-002', parties: { name: 'Partido XYZ' } },
+          },
+        ],
+        error: null,
+      });
+      fromMock = jest.fn(() => chain);
+      const supabase = { admin: { from: fromMock } };
+      service = new AnalyticsService(dataService as any, supabase as any, notifications as any, scheduledReportGenerator as any);
+
+      const csv = await service.exportTransfersCsv('tse');
+
+      expect(fromMock).toHaveBeenCalledWith('transfers');
+      expect(chain.eq).toHaveBeenCalledWith('status', 'liberada');
+      expect(csv.startsWith('\uFEFFbond_id,transfer_date,seller_name,buyer_name,amount_colones,party_name\r\n')).toBe(true);
+      expect(csv).toContain('BONO-001,2026-06-10,Partido ABC,Juan Pérez,150000,Partido XYZ');
+      expect(csv).not.toContain('BONO-002');
+      expect(csv).not.toContain('Pending Seller');
+    });
+
+    it('escapes commas/quotes/newlines and neutralizes CSV formula injection', async () => {
       service = build({
         transfers: {
           data: [
             {
-              amount: 150000,
-              created_at: '2026-06-10T15:30:00.000Z',
-              from_profile: { full_name: 'Partido ABC' },
-              to_profile: { full_name: 'Juan Pérez' },
-              bonds: { bond_id: 'BONO-001', parties: { name: 'Partido XYZ' } },
+              amount: 275000,
+              status: 'liberada',
+              created_at: '2026-06-12T08:00:00.000Z',
+              from_profile: { full_name: '=CMD("calc")' },
+              to_profile: { full_name: 'Ana, "La Auditora"\nPérez' },
+              bonds: { bond_id: 'BONO-003', parties: { name: '+Partido Acción' } },
             },
           ],
           error: null,
         },
       });
+
       const csv = await service.exportTransfersCsv('tse', 'csv');
-      expect(csv.startsWith('\uFEFFbond_id,transfer_date,seller_name,buyer_name,amount_colones,party_name')).toBe(true);
-      expect(csv).toContain('BONO-001,2026-06-10,Partido ABC,Juan Pérez,150000,Partido XYZ');
+      expect(csv).toBe(
+        '\uFEFFbond_id,transfer_date,seller_name,buyer_name,amount_colones,party_name\r\n' +
+          'BONO-003,2026-06-12,"\'=CMD(""calc"")","Ana, ""La Auditora""\nPérez",275000,\'+Partido Acción\r\n',
+      );
     });
   });
 
