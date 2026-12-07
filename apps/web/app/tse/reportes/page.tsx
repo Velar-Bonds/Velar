@@ -258,7 +258,7 @@ export default function TSEReportesPage() {
                             </a>
                           )}
                           <a
-                            href={bondExplorerUrl(b.soroban_contract_id, b.bond_id)}
+                            href={bondExplorerUrl(b.soroban_contract_id, b.bond_id, b.stellar_issuer_public_key)}
                             target="_blank" rel="noopener noreferrer"
                             className="flex items-center gap-1 rounded-full border border-outline-variant/30 bg-white px-2 py-0.5 text-[10px] font-medium text-on-surface-variant transition hover:border-primary hover:text-primary"
                           >

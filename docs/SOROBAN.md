@@ -84,17 +84,16 @@ Si Soroban falla, el flujo sigue con Classic Asset y se loguea el error en
 ## Qué se pierde
 
 - **Latencia**: aprobar un bono pasa de 500ms a ~5s (Stellar Soroban tarda en
-  confirmar el deploy + initialize).
+  confirmar el deploy; la inicialización va en el constructor, en la misma tx).
 - **Costo**: en mainnet cada deploy cuesta ~1 XLM. En testnet es gratis.
 - **Curva de aprendizaje**: el equipo necesita aprender Rust + Soroban SDK.
 
 ## Funciones del contrato
 
 ```rust
-// Setup (solo el TSE puede invocar, una sola vez por contrato)
-initialize(tse, party_id, party_owner, bond_id, certificate_number,
-           series, face_value, currency, interest_rate_bps,
-           issue_date, maturity_date, document_hash)
+// Setup: corre en el mismo deploy (createCustomContract con constructorArgs)
+// y lo firma el TSE. No hay ventana en la que el contrato exista sin inicializar.
+__constructor(tse: Address, args: InitArgs)
 
 // Cambia de dueño (solo el dueño actual puede invocar)
 transfer(to: Address)
@@ -105,9 +104,13 @@ freeze()
 // TSE las reactiva
 unfreeze()
 
-// Dueño marca/desmarca el bono en marketplace
+// Dueño marca/desmarca el bono en marketplace.
+// set_in_escrow solo desde Active; ninguna de las dos saca un bono de Frozen o Cancelled.
 set_in_escrow()
 set_active()
+
+// TSE escribe el SHA-256 del PDF del certificado
+set_document_hash(document_hash: BytesN<32>)
 
 // Lecturas gratis (cualquiera)
 details() -> BondDetails
@@ -141,6 +144,9 @@ En `/tse/registros`:
 - ⏳ **Para activarlo en runtime:** correr el script y pegar las dos env vars
   (`SOROBAN_VELAR_BOND_WASM_HASH`, `SOROBAN_TSE_ADDRESS`) en `apps/api/.env`.
   Sin esas env vars el sistema sigue funcionando con solo Classic Asset.
+- ⚠️ **El WASM cambió** (`initialize` pasó a `__constructor`): hay que volver a
+  correr el script y actualizar `SOROBAN_VELAR_BOND_WASM_HASH`. Los contratos
+  ya desplegados siguen con el WASM viejo; el contrato no tiene upgrade.
 
 ## Lecciones aprendidas durante la implementación
 
@@ -153,9 +159,9 @@ Errores con los que peleamos al compilar el contrato (todos arreglados):
    tener `#[repr(u32)]`. Sin eso 10 errores de traits en cadena.
 
 3. **Soroban limita las funciones a 10 parámetros máximo.** Como
-   `initialize` necesitaba 12 (TSE + 11 atributos del bono), pasamos a
-   `initialize(tse, args: InitArgs)` donde `InitArgs` es un struct con
-   `#[contracttype]`.
+   la inicialización necesitaba 12 (TSE + 11 atributos del bono), pasamos a
+   `(tse, args: InitArgs)` donde `InitArgs` es un struct con
+   `#[contracttype]`. Hoy eso es `__constructor(tse, args)`.
 
 4. **El WASM se compila en `contracts/velar-bond/target/...`** (relativo al
    crate), no en un workspace target. El script lo busca ahí.

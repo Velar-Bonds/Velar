@@ -36,7 +36,7 @@ const STATUS_LABELS: Record<string, string> = {
 function friendlySorobanReadError(message?: string) {
   if (!message) return 'Metadata pendiente de inicialización.';
   if (message.includes('Error(Contract, #2)')) {
-    return 'Contrato desplegado, pero initialize no terminó. La metadata on-chain todavía no está disponible.';
+    return 'Contrato desplegado, pero la inicialización no terminó. La metadata on-chain todavía no está disponible.';
   }
   if (message.includes('HostError')) {
     return 'La red Soroban devolvió un error al leer la metadata del contrato.';
@@ -336,7 +336,7 @@ export default function BonoDetallePage() {
                   <p className="mt-1 text-sm text-emerald-800/80">
                     {data.source === 'soroban'
                       ? 'Todos estos campos vienen leídos directamente del contrato Soroban en Stellar testnet. No salen de la base de datos de VELAR; salen de la red pública.'
-                      : 'El contract ID viene del despliegue Soroban en Stellar testnet. La metadata legible se muestra desde VELAR porque initialize/details aun no esta disponible para este contrato.'}
+                      : 'El contract ID viene del despliegue Soroban en Stellar testnet. La metadata legible se muestra desde VELAR porque details aún no está disponible para este contrato.'}
                   </p>
                   <p className="mt-3 font-mono text-[11px] text-emerald-700">
                     Contract: <span className="break-all">{data.contract_id}</span>

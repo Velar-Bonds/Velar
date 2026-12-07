@@ -32,7 +32,11 @@ export const stellarExpert = {
 export const shortKey = (k?: string | null, n = 4) =>
   !k ? 'Sin dato' : `${k.slice(0, n + 2)}…${k.slice(-n)}`;
 
-/** Cuenta emisora (plataforma) de los activos de bono en testnet. */
+/**
+ * Cuenta emisora compartida (plataforma) en testnet. Solo la usan los bonos
+ * emitidos antes de que cada bono tuviera su propia emisora bloqueada; los
+ * nuevos traen `stellar_issuer_public_key`.
+ */
 export const PLATFORM_ISSUER = 'GDJMYOQUSNS4LWVENGQYFFUULNEYAGJBOIGAVENSRY3GI3S2P2HW2VK5';
 
 /** Código de activo Stellar a partir del bondId (igual que el backend). */
@@ -40,12 +44,12 @@ export const assetCodeFor = (bondId: string) =>
   bondId.replace(/[^A-Za-z0-9]/g, '').slice(0, 12) || 'BOND';
 
 /** URL del bono en Stellar Expert — usa el contrato Soroban si existe, si no el asset clásico. */
-export const bondExplorerUrl = (contractId?: string | null, bondId?: string) => {
+export const bondExplorerUrl = (contractId?: string | null, bondId?: string, issuer?: string | null) => {
   if (contractId) return `${BASE}/contract/${contractId}`;
-  if (bondId) return stellarExpert.asset(assetCodeFor(bondId), PLATFORM_ISSUER);
+  if (bondId) return stellarExpert.asset(assetCodeFor(bondId), issuer || PLATFORM_ISSUER);
   return BASE;
 };
 
 /** @deprecated usar bondExplorerUrl */
-export const bondAssetUrl = (bondId: string) =>
-  stellarExpert.asset(assetCodeFor(bondId), PLATFORM_ISSUER);
+export const bondAssetUrl = (bondId: string, issuer?: string | null) =>
+  stellarExpert.asset(assetCodeFor(bondId), issuer || PLATFORM_ISSUER);

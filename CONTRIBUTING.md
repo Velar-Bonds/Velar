@@ -33,7 +33,7 @@ VELAR convierte cada bono político en un token único en Stellar con trazabilid
 1. TSE emite el bono → token Stellar creado
 2. Partido publica el bono en el marketplace
 3. Usuario solicita comprar
-4. Vendedor acepta → token va al escrow on-chain (Trustless Work)
+4. Vendedor acepta → token va a la cuenta de escrow de VELAR; Trustless Work registra el hito del pago
 5. Comprador registra evidencia de pago físico
 6. Vendedor confirma → token liberado al comprador, bono cambia de dueño
 

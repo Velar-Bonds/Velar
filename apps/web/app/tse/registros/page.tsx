@@ -15,6 +15,7 @@ type Bond = {
   certificate_number?: string; series?: string; interest_rate?: number | null;
   issue_date?: string; maturity_date?: string; created_at?: string;
   soroban_contract_id?: string | null; soroban_init_tx_hash?: string | null;
+  stellar_issuer_public_key?: string | null;
   parties?: { name?: string; code?: string };
   profiles?: { full_name?: string };
   issuer_party_id?: string;
@@ -216,7 +217,7 @@ export default function RegistrosPage() {
                       <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
                     </Link>
                     <a
-                      href={bondExplorerUrl(b.soroban_contract_id, b.bond_id)}
+                      href={bondExplorerUrl(b.soroban_contract_id, b.bond_id, b.stellar_issuer_public_key)}
                       target="_blank"
                       rel="noopener noreferrer"
                       title="Ver en Stellar Expert"

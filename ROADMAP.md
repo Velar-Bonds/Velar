@@ -26,8 +26,8 @@ VELAR es infraestructura pública para tokenizar y trazar la propiedad de bonos 
 | Auth multi-rol (TSE / Partido / Usuario) | ✅ |
 | Wallets Stellar custodiales (Friendbot testnet) | ✅ |
 | Emisión de bonos: Classic Asset + contrato Soroban | ✅ |
-| Contrato `VelarBond` (Soroban/Rust, 9 funciones) | ✅ |
-| Escrow on-chain vía Trustless Work | ✅ |
+| Contrato `VelarBond` (Soroban/Rust, 11 funciones) | ✅ |
+| Escrow on-chain: token en la canasta de VELAR + hito de pago en Trustless Work | ✅ |
 | Flujo completo de compra/venta (6 pasos) | ✅ |
 | Analytics TSE (overview, por partido, precios, owners) | ✅ |
 | Marketplace con ofertas y contra-ofertas | ✅ |
@@ -35,9 +35,9 @@ VELAR es infraestructura pública para tokenizar y trazar la propiedad de bonos 
 | Explorador público `/explorer` | ✅ |
 | Integration tests (9 escenarios de flujo) | ✅ |
 | Notificaciones in-app | ❌ |
-| Documentos PDF con hash on-chain | ❌ |
-| Endpoint unificado de trazabilidad | ❌ |
-| Tests del contrato Soroban | ⚠️ Parcial |
+| Documentos PDF con hash on-chain | ⚠️ Parcial (falta hash inmutable, TTL y verificación pública) |
+| Endpoint unificado de trazabilidad | ✅ |
+| Tests del contrato Soroban | ✅ (19 tests) |
 | CI/CD GitHub Actions | ❌ |
 
 ---
@@ -106,8 +106,9 @@ Un bono político sin certificado digital no es creíble institucionalmente. La 
 **Trabajo requerido:**
 
 - [ ] Supabase Storage: bucket `bond-documents` con RLS (solo TSE puede subir, propietario puede descargar)
-- [ ] Backend: `POST /bonds/:tokenId/document` — recibe PDF, calcula SHA-256 server-side, sube a Storage, guarda hash en `bonds.document_hash` y lo sincroniza al contrato Soroban vía `initialize` o una función de actualización
-- [ ] Backend: `GET /bonds/:tokenId/document` para descarga autenticada
+- [x] Backend: `POST /bonds/:tokenId/document` — recibe PDF, calcula SHA-256 server-side, sube a Storage, guarda hash en `bonds.document_hash` y lo sincroniza al contrato Soroban con `set_document_hash`
+- [ ] Hash inmutable en storage persistente del contrato, con TTL extendido, y que la subida falle si falla la escritura on-chain
+- [x] Backend: `GET /bonds/:tokenId/document` para descarga autenticada
 - [ ] Frontend: formulario de subida en la página de emisión del TSE
 - [ ] Frontend: botón "Verificar autenticidad" — descarga el PDF, recalcula SHA-256 en el browser y lo compara con el hash guardado on-chain en el contrato Soroban
 
@@ -144,14 +145,14 @@ Un bono político sin certificado digital no es creíble institucionalmente. La 
 
 ### 3.1 Tests completos del contrato `VelarBond` (+fundación)
 
-`contracts/velar-bond/src/test.rs` existe pero está incompleto. Sin tests, cualquier cambio al contrato es riesgoso.
+`contracts/velar-bond/src/test.rs` cubre los casos de abajo (19 tests).
 
 **Tests requeridos:**
-- [ ] `initialize` exitoso y falla con `AlreadyInitialized`
-- [ ] `transfer` exitoso, falla con `NotOwner`, falla con `SameOwner`
-- [ ] `freeze` / `unfreeze` — solo TSE puede llamarlos, falla con `NotTse`
-- [ ] `set_in_escrow` / `set_active` — solo el dueño, falla si está congelado
-- [ ] `details`, `current_owner`, `status`, `tse` — vistas read-only
+- [x] `__constructor` inicializa todos los campos y exige la firma del TSE
+- [x] `transfer` exitoso, falla con `NotOwner`, falla con `SameOwner`
+- [x] `freeze` / `unfreeze` — solo TSE puede llamarlos, falla con `NotTse`
+- [x] `set_in_escrow` / `set_active` — solo el dueño, falla si está congelado
+- [x] `details`, `current_owner`, `status`, `tse` — vistas read-only
 
 ---
 
@@ -193,7 +194,8 @@ Hoy el marketplace vive completamente en Postgres. La lógica de publicación y 
 
 Actualmente las wallets son custodiales (llaves en el servidor). Freighter permite que el usuario controle sus propias llaves.
 
-- [ ] Integrar [Freighter](https://freighter.app/) como opción de firma en el browser
+- [x] Integrar Freighter (ahora Varial) y otras wallets con Stellar Wallets Kit como opción de firma en el browser (compra directa y pago negociado)
+- [ ] Firmar desde la wallet del usuario las ofertas, el escrow y la liberación
 - [ ] Fallback: wallet custodial para usuarios sin extensión instalada
 - [ ] El flujo de firma de transacciones migra de "el backend firma" a "el usuario firma desde Freighter"
 - [ ] Documentar el proceso de migración para usuarios existentes con wallet custodial
@@ -232,10 +234,10 @@ Actualmente las wallets son custodiales (llaves en el servidor). Freighter permi
 
 | Item | Prioridad |
 |---|---|
-| CI con GitHub Actions (lint + build en cada PR) | Alta |
+| ~~CI con GitHub Actions (lint + build en cada PR)~~ ✅ | — |
 | Encriptar wallets custodiales (AES-256 antes de mainnet) | Alta |
-| Rate limiting con `@nestjs/throttler` | Media |
-| `GET /api/health` (healthcheck de Supabase + Stellar) | Baja |
+| ~~Rate limiting con `@nestjs/throttler`~~ ✅ | — |
+| ~~`GET /api/health`~~ ✅ (readiness pendiente en el PR #158) | — |
 
 ---
 

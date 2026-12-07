@@ -7,10 +7,10 @@
 
 **El bono ES un token real en Stellar (testnet).** No es un registro que "imita" un token.
 
-- Cada bono = un **activo Stellar único** (cantidad 1, no divisible), emitido por la cuenta plataforma.
+- Cada bono = un **activo Stellar único** (cantidad 1, no divisible). Cada bono nuevo sale de su propia cuenta emisora, bloqueada (`masterWeight: 0`) en la misma tx de emisión; los bonos viejos siguen con la cuenta plataforma.
 - **Tener el bono = tener ese activo** en la cuenta de custodia del dueño.
 - **Transferir = mover el token**: dueño  a  cuenta de escrow (la "canasta")  a  nuevo dueño.
-- **El escrow guarda el TOKEN**, no dinero. El pago es **físico/externo**; solo se registra el hash de su evidencia.
+- **La canasta guarda el TOKEN**, no dinero. El pago es **físico/externo**; solo se registra el hash de su evidencia. (Trustless Work, si está activo, guarda 1 USDC de testnet como hito del pago.)
 - La **propiedad y la historia viven en el ledger de Stellar** (verificable en stellar.expert).
 - **Supabase = solo auth** (usuarios, roles, sesión) + índice de lectura para búsquedas rápidas.
   La fuente de verdad de la propiedad del bono es la blockchain, no Supabase.
@@ -20,8 +20,9 @@
 Servicios clave: `StellarBondService` (emite/mueve/libera el token), `WalletService` (custodia/firma).
 Para verlo funcionar: `docs/DEMO.md`  a  `npm run demo:flow`.
 
-> **Trustless Work:** VELAR integra Trustless Work para crear contratos Soroban de escrow individuales
-> por cada venta. El token del bono entra al contrato hasta que ambas partes confirman. Ver `TrustlessWorkService`.
+> **Trustless Work:** VELAR integra Trustless Work para crear un contrato Soroban de escrow por venta.
+> Ese contrato guarda **1 USDC de testnet** que representa el pago, no el token del bono (el token
+> lo retiene la canasta). Es opcional y best effort. Ver `TrustlessWorkService` y §3.
 
 ---
 
@@ -142,24 +143,27 @@ GET    /api/health                (readiness, público; ver §7)
 
 ---
 
-## 3. Escrow / Trustless Work : qué falta para que sea real
+## 3. Escrow / Trustless Work : estado actual
 
-Estado actual: `EscrowService` hace POST a `api.trustlesswork.com` y `initEscrow` devuelve un
-`unsignedTransaction` (XDR de Stellar). **Nadie firma ni envía ese XDR**, y `fund`/`approve`
-no se llaman en el flujo. Por eso hoy el escrow es "best-effort" (envuelto en try/catch).
+**El token del bono** lo mueve `StellarBondService` con custodia asistida:
+- `acceptTransfer` / `acceptCounterOffer`  a  `lockInEscrow`: dueño  a  canasta. Si falla, la
+  transferencia y el bono vuelven a `EN_VENTA` y la API responde 503.
+- `releaseToken`  a  `releaseFromEscrow`: canasta  a  comprador, **antes** de tocar la base. Si falla,
+  no cambia nada en la base. Es idempotente (si el comprador ya tiene el token, no repite).
+- `cancelTransfer` / `approveReturn`  a  `returnFromEscrow`: canasta  a  vendedor.
 
-Para que sea real end-to-end hace falta:
-- **Dirección Stellar de la plataforma** (`TRUSTLESS_WORK_PLATFORM_ADDRESS`) : hoy vacía.
-- **Wallets Stellar (testnet)** para vendedor, comprador y aprobador, con fondos de testnet.
-- **Firma de XDR**: usar `@stellar/stellar-sdk` para firmar el `unsignedTransaction` con la
-  clave del firmante y enviarlo a la red (o al endpoint `send-transaction` de Trustless Work).
-- **Secuencia correcta**: initialize  a  (firmar/enviar)  a  fund  a  (firmar/enviar)  a  approve  a 
-  release, mapeando cada paso al estado de la transferencia.
-- **Decisión del humano:** ¿custodia asistida (el backend guarda/usa las claves de testnet) o
-  el usuario firma desde su wallet? Para una demo, lo más simple es custodia asistida en testnet.
+**Trustless Work** (`TrustlessWorkService`) corre en paralelo, solo si están `TRUSTLESS_WORK_API_URL`,
+`TRUSTLESS_WORK_API_KEY` y `TRUSTLESS_WORK_PLATFORM_ADDRESS`. Firma cada XDR con la llave custodial
+y lo envía por `/helper/send-transaction`:
+- Aceptar  a  `deployEscrow` (receiver = vendedor) + `fundEscrow` (el comprador deposita 1 USDC).
+- Registrar pago  a  `markMilestoneCompleted`.
+- Liberar  a  `approveMilestone` + `releaseFunds` (el USDC va al vendedor).
+- Cancelar  a  `refundBuyer` (dispute + resolve, el USDC vuelve al comprador).
 
-> Mientras no esté resuelto, el flujo de negocio funciona en la base (estados + auditoría) aunque
-> el escrow on-chain quede simulado. Mantener ese degradado **explícitamente marcado**.
+Si TW falla, se registra en el log y la venta sigue solo con la canasta.
+
+**Pendiente:** que el usuario firme desde su wallet las ofertas, el escrow y la liberación (hoy solo
+la compra directa y el pago negociado con wallet los firma el comprador), y cifrar las llaves de custodia.
 
 ---
 
@@ -214,7 +218,7 @@ Endpoint de trazabilidad consolidada. Reemplaza el patrón de dos fetch paralelo
 
 - [ ] `SUPABASE_SERVICE_ROLE_KEY` (Settings  a  API) para correr el backend.
 - [ ] Confirmar Node 22+ disponible (o autorizar el polyfill `ws`).
-- [ ] Para escrow real: dirección Stellar de plataforma + decisión de custodia + fondos testnet.
+- [ ] Para Trustless Work: `TRUSTLESS_WORK_PLATFORM_ADDRESS` con fondos de testnet y trustline USDC.
 - [ ] Confirmar si la migración ya se aplicó a la base o si hay que aplicarla.
 
 ---

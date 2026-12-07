@@ -64,17 +64,19 @@ En Stellar, cualquier cuenta puede **emitir un activo** simplemente especificand
 
 ```
 Activo: BOND-abc123   (código único por bono)
-Emisor: cuenta TSE    (la que lo creó)
+Emisor: cuenta propia del bono, creada al emitirlo y bloqueada
 Cantidad total: 1     (no divisible  a  único, como un NFT)
 ```
 
-- **Emitir** = el TSE firma una transacción que crea el activo y lo acredita a la cuenta del partido.
+- **Emitir** = cuando el TSE aprueba el bono, el backend arma **una sola transacción** que crea la cuenta emisora del bono, abre la trustline del dueño, le paga 1 unidad y bloquea la emisora (`setOptions({ masterWeight: 0 })`). La firman la plataforma, el dueño y la emisora nueva; la llave de la emisora no se guarda.
 - **Transferir** = operación `Payment` en Stellar: mueve el token de una cuenta a otra.
 - **"Ser dueño" = tener el token** en tu cuenta de Stellar. No hay base de datos que diga quién es el dueño; la blockchain lo determina.
 
 ### ¿Por qué cantidad 1 y no divisible?
 
-Un bono físico es único : no existe medio bono. En Stellar se logra creando el activo con `asset_type: credit_alphanum12`, emitiendo exactamente `1` unidad y desactivando la capacidad de volver a emitir más. Esto lo hace funcionalmente idéntico a un NFT.
+Un bono físico es único : no existe medio bono. En Stellar se logra creando el activo con `asset_type: credit_alphanum12`, emitiendo exactamente `1` unidad y bloqueando la cuenta emisora para que nadie pueda volver a emitir más. Esto lo hace funcionalmente idéntico a un NFT.
+
+> Los bonos emitidos antes de este cambio salieron de la cuenta emisora compartida de la plataforma (la wallet `platform`), que no está bloqueada. El backend los sigue reconociendo: si un bono no tiene `stellar_issuer_public_key`, usa esa cuenta.
 
 ---
 
@@ -102,7 +104,7 @@ Backend (NestJS)
   └── wallet_escrow_Z      a  custodia temporal durante traspasos
 ```
 
-Las llaves privadas viven en variables de entorno del servidor (`.env`). En producción deben guardarse en un **HSM** o servicio de gestión de llaves (AWS KMS, Azure Key Vault, etc.).
+Las llaves privadas viven **sin cifrar** en el servidor: en `STELLAR_WALLETS_JSON` (Vercel), en `.stellar-wallets.json` (local, gitignored) o en la tabla `custody_wallets` de Supabase. Antes de mainnet hay que cifrarlas (AES-256-GCM con la llave maestra en un KMS) o moverlas a un **HSM**.
 
 **Ventaja:** el usuario interactúa con una UI normal (login, botones). No ve llaves, no paga fees directamente.
 **Compromiso:** el backend tiene custodia; si el servidor se compromete, las wallets se comprometen. Mitigable con HSM + multisig.
@@ -112,7 +114,7 @@ Las llaves privadas viven en variables de entorno del servidor (`.env`). En prod
 Como evolución, VELAR permite que un usuario use **su propia wallet** ([Freighter](https://www.freighter.app/)) sin entregar llaves al backend. Es un camino **opcional y detrás de un flag**; el flujo custodial sigue siendo el default de la demo.
 
 **Conexión y vinculación (frontend):**
-- `apps/web/lib/wallet.tsx` expone un `WalletProvider` (React context) con `connect()/disconnect()`, el `publicKey` conectado (persistido en `localStorage`) y verificación de que la red de Freighter sea TESTNET.
+- `apps/web/lib/wallet.tsx` expone un `WalletProvider` (React context) sobre **Stellar Wallets Kit** (Freighter, ahora Varial, y otras), con `connect()/disconnect()`, el `publicKey` conectado (persistido en `localStorage`) y verificación de que la wallet esté en TESTNET.
 - El usuario puede vincular esa wallet a su perfil con `PATCH /api/users/me/wallet` (columna `profiles.stellar_public_key`, migración `20260629120000_self_custody_wallet`). Esto no reemplaza `stellar_wallet` (la wallet de custodia asistida).
 
 **Firma de una transferencia (no custodial):**
@@ -122,7 +124,7 @@ Como evolución, VELAR permite que un usuario use **su propia wallet** ([Freight
       Backend arma la tx de pago del token (source = wallet propia del vendedor,
       destination = wallet del comprador) y devuelve el XDR SIN FIRMAR.
 
-2. Front  →  freighter-api.signTransaction(xdr, { networkPassphrase: TESTNET })
+2. Front  →  StellarWalletsKit.signTransaction(xdr, { networkPassphrase: TESTNET })
       El vendedor firma en el navegador. El backend nunca ve la llave privada.
 
 3. Front  →  POST /api/transfers/:id/submit-xdr  { signedXdr }
@@ -153,9 +155,9 @@ Flujo negociado + wallet (`transfers.payment_method`, migración `20260630120000
 
 También existe **compra instantánea** (`instant-buy/*`) como atajo sin negociación; el flujo principal recomendado es negociar primero.
 
-Atomicidad: el vendedor no necesita estar online (su op va pre-firmada) y nadie puede quedarse con el pago sin entregar el bono, ni viceversa. La tasa CRC→USDC es configurable con `STELLAR_USDC_CRC_RATE` (default 530).
+Atomicidad: el vendedor no necesita estar online (el backend firma su operación con la llave custodial del vendedor) y nadie puede quedarse con el pago sin entregar el bono, ni viceversa. La tasa CRC→USDC es configurable con `STELLAR_USDC_CRC_RATE` (default 530).
 
-**Mainnet:** configurar `STELLAR_NETWORK=mainnet` en la API y `NEXT_PUBLIC_STELLAR_NETWORK=mainnet` en el front; Freighter debe estar en PUBLIC. Requiere USDC real y wallets fondeadas (sin Friendbot).
+**Mainnet:** la API cambia de red con `STELLAR_NETWORK=mainnet` (`apps/api/src/escrow/stellar.config.ts`). **El front todavía no:** `apps/web/lib/stellar.ts` y `apps/web/lib/wallet.tsx` tienen testnet fijo, y `NEXT_PUBLIC_STELLAR_NETWORK` no lo lee ningún código. Además requiere USDC real y wallets fondeadas (sin Friendbot).
 
 ---
 
@@ -183,16 +185,16 @@ Esto evita transacciones fallidas por trustline faltante : uno de los errores m�
 ### Escrow clásico en Stellar (cuenta intermedia)
 
 ```
-1. Vendedor firma  a  token va a cuenta_escrow (bloqueada con multisig)
+1. Vendedor acepta  a  token va a cuenta_escrow (la "canasta" de VELAR)
 2. Comprador registra pago (hash del comprobante)
-3. Vendedor confirma  a  cuenta_escrow firma el release  a  token va al comprador
+3. Vendedor confirma  a  el backend firma el release  a  token va al comprador
 ```
 
-La cuenta de escrow se configura con **múltiples firmantes requeridos** (multisig), de modo que ni el vendedor ni el comprador puedan mover el token unilateralmente mientras está en custodia.
+La canasta es **una cuenta Stellar normal cuya llave guarda el backend** (no es multisig). Ni el vendedor ni el comprador pueden mover el token mientras está ahí, pero el backend sí: es parte de la custodia asistida. Si la venta se cancela, el backend devuelve el token al vendedor.
 
 ### Escrow vía Trustless Work
 
-Para escrows más robustos, VELAR integra **Trustless Work**, una API que despliega contratos Soroban de escrow sobre Stellar. El token queda en un contrato inteligente en lugar de una cuenta intermedia, lo que elimina la necesidad de que el backend sea un firmante del escrow.
+Además de la canasta, VELAR integra **Trustless Work**, una API que despliega contratos Soroban de escrow sobre Stellar. **El contrato de TW no guarda el token del bono:** guarda 1 USDC de testnet que representa el pago (TW en dev solo acepta USDC). Ver §10.
 
 ---
 
@@ -205,33 +207,38 @@ Para escrows más robustos, VELAR integra **Trustless Work**, una API que despli
 VELAR tiene su propio contrato Soroban que representa un bono individual con **toda su metadata on-chain**:
 
 ```rust
-pub struct VelarBond {
-    pub bond_id:            String,   // ID interno
-    pub certificate_number: String,   // número de certificado físico
-    pub series:             String,   // serie del bono
-    pub amount:             i128,     // valor en colones
-    pub party_id:           String,   // partido emisor
-    pub owner:              Address,  // dueño actual (Address de Stellar)
-    pub status:             BondStatus, // Active / Transferred / Frozen
-    pub issued_at:          u64,      // timestamp de emisión
-    pub expires_at:         u64,      // vencimiento
-    pub document_hash:      String,   // SHA-256 del documento físico
+pub struct BondDetails {
+    pub bond_id:            String,
+    pub party_id:           String,
+    pub certificate_number: String,
+    pub series:             String,
+    pub face_value:         i128,       // valor en colones
+    pub currency:           Symbol,
+    pub interest_rate_bps:  u32,        // basis points (650 = 6.50%)
+    pub issue_date:         u64,
+    pub maturity_date:      u64,
+    pub document_hash:      BytesN<32>, // SHA-256 del PDF del certificado
+    pub current_owner:      Address,
+    pub status:             Status,     // Active / InEscrow / Frozen / Sold / Cancelled
+    pub created_at:         u64,
 }
 ```
 
 **Funciones del contrato:**
-- `initialize(tse, data)` : despliega y configura el bono
-- `transfer(from, to)` : transfiere propiedad (solo el dueño puede llamarla)
-- `freeze(authority)` : congela el bono (solo TSE)
-- `get_owner()` : consulta el dueño actual
+- `__constructor(tse, args)` : inicializa el bono en el mismo deploy (firma el TSE)
+- `transfer(to)` : transfiere propiedad (firma el dueño)
+- `freeze()` / `unfreeze()` : congela o descongela (solo TSE)
+- `set_in_escrow()` / `set_active()` : marca la venta en curso (dueño); un bono congelado no sale de `Frozen` por esta vía. El flujo de venta del backend todavía no llama estas funciones ni `transfer`
+- `set_document_hash(hash)` : escribe el hash del certificado (solo TSE)
+- `details()`, `current_owner()`, `status()`, `tse()` : lecturas
 
 ### Cómo funciona el deploy por bono
 
 Cada bono tiene su **propio contrato desplegado** (una instancia nueva por bono). Esto significa que la metadata de cada bono está en la blockchain, con su `contractId` único.
 
 ```typescript
-// SorobanBondService.deployBond()
-const contractId = await sorobanService.deployBond({
+// SorobanBondService.deployBond(): deploy + constructor en una sola tx
+const { contractId, initTxHash } = await sorobanService.deployBond({
   partyOwner: "GABC...",
   partyId:    "uuid-partido",
   bondId:     "uuid-bono",
@@ -324,8 +331,8 @@ Operation.payment({ destination, asset, amount: '1' });
 // Operación changeTrust (trustline)
 Operation.changeTrust({ asset, limit: '1' });
 
-// Operación de cambio de firmantes (multisig para escrow)
-Operation.setOptions({ signer: { ed25519PublicKey: ..., weight: 1 } });
+// Bloquear la cuenta emisora del bono tras emitir 1 unidad
+Operation.setOptions({ source: issuerPublicKey, masterWeight: 0 });
 
 // Construir y firmar transacción
 const tx = new TransactionBuilder(sourceAccount, { fee, networkPassphrase })
@@ -341,25 +348,21 @@ tx.sign(keypair);
 
 [**Trustless Work**](https://trustless.work) es una API construida sobre Stellar/Soroban que abstrae la lógica de escrow:
 
-- Despliega contratos Soroban de escrow bajo demanda (vía API REST).
-- El token queda en el contrato, no en una cuenta que el backend controla.
-- El release requiere la firma de múltiples partes (comprador + vendedor), sin que VELAR sea el árbitro único.
+- Despliega contratos Soroban de escrow bajo demanda (vía API REST) y devuelve XDR sin firmar.
+- En VELAR la plataforma es approver, release signer y dispute resolver, así que hoy **VELAR sigue siendo el árbitro**.
 
-### Cómo lo usa VELAR
+### Cómo lo usa VELAR (`apps/api/src/escrow/trustless-work.service.ts`)
 
-```typescript
-// EscrowService crea un escrow en Trustless Work
-const escrow = await trustlessWork.createEscrow({
-  receiver: compradorAddress,
-  amount:   bondAmount,
-  token:    bondAssetCode,
-});
+Es opcional (`TRUSTLESS_WORK_API_URL`, `TRUSTLESS_WORK_API_KEY`, `TRUSTLESS_WORK_PLATFORM_ADDRESS`) y *best effort*: si falla, la venta sigue solo con la canasta.
 
-// Al confirmar el pago, se libera el escrow
-await trustlessWork.releaseEscrow({ escrowId });
+```
+Vendedor acepta   →  deployEscrow (receiver = vendedor) + fundEscrow (comprador deposita 1 USDC)
+Pago registrado   →  markMilestoneCompleted
+Vendedor confirma →  approveMilestone + releaseFunds (el USDC va al vendedor)
+Cancelación       →  refundBuyer: dispute + resolve, el USDC vuelve al comprador
 ```
 
-El `escrowAddress` del contrato Soroban se guarda en `transfers.escrow_address`.
+El token del bono **no** pasa por TW: lo mueve la canasta. El id del contrato TW se guarda en `transfers.escrow_contract_id`.
 
 ---
 
@@ -370,15 +373,15 @@ El `escrowAddress` del contrato Soroban se guarda en `transfers.escrow_address`.
 │                        STELLAR TESTNET                              │
 │                                                                     │
 │  [TSE emite bono]                                                   │
-│    TSE_wallet ──changeTrust──► BOND-abc123                          │
-│    TSE_wallet ──payment(1)───► PARTIDO_wallet                       │
+│    una tx: crea ISSUER_bono, PARTIDO ──changeTrust──► BOND-abc123   │
+│            ISSUER_bono ──payment(1)──► PARTIDO, ISSUER bloqueado    │
 │                                                                     │
 │  [Partido pone en venta  a  Usuario solicita compra]                  │
 │    (solo en DB : no hay tx on-chain todavía)                        │
 │                                                                     │
 │  [Partido acepta  a  bono entra a escrow]                             │
 │    PARTIDO_wallet ──payment(1)───► ESCROW_wallet 🔒                 │
-│    (multisig: necesita firma del backend para salir)                │
+│    (la llave de la canasta la tiene el backend)                     │
 │                                                                     │
 │  [Usuario registra pago]                                            │
 │    (se guarda hash del comprobante en DB)                           │
@@ -390,7 +393,7 @@ El `escrowAddress` del contrato Soroban se guarda en `transfers.escrow_address`.
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-**Con Soroban activo**, el token del escrow vive en un contrato inteligente en lugar de `ESCROW_wallet`, y el release lo ejecuta el contrato mismo al recibir la firma de confirmación.
+**Con Soroban activo**, cada bono tiene además su contrato `VelarBond` con la metadata y el hash del certificado. El flujo de venta todavía no llama `set_in_escrow` ni `transfer` del contrato, así que su `current_owner` queda en el dueño inicial: la propiedad real la da el token Classic, que pasa por `ESCROW_wallet`. Si Trustless Work está configurado, su contrato lleva en paralelo el hito del pago en USDC de testnet.
 
 ---
 
