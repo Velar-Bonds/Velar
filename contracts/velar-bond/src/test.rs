@@ -6,22 +6,20 @@ use soroban_sdk::{
     BytesN, Env, String, Symbol,
 };
 
-fn setup() -> (Env, Address, Address, Address, Address) {
+fn setup() -> (Env, Address, Address, Address) {
     let env = Env::default();
     env.mock_all_auths();
     env.ledger().set_timestamp(1_700_000_000);
 
-    let contract_id = env.register(VelarBond, ());
     let tse = Address::generate(&env);
     let party = Address::generate(&env);
     let buyer = Address::generate(&env);
 
-    (env, contract_id, tse, party, buyer)
+    (env, tse, party, buyer)
 }
 
-fn init<'a>(env: &'a Env, contract_id: &'a Address, tse: &'a Address, party: &'a Address) -> VelarBondClient<'a> {
-    let client = VelarBondClient::new(env, contract_id);
-    let args = InitArgs {
+fn init_args(env: &Env, party: &Address) -> InitArgs {
+    InitArgs {
         party_id: String::from_str(env, "party-aurora-001"),
         party_owner: party.clone(),
         bond_id: String::from_str(env, "SOL-2026-018"),
@@ -33,15 +31,19 @@ fn init<'a>(env: &'a Env, contract_id: &'a Address, tse: &'a Address, party: &'a
         issue_date: 1_700_000_000_u64,
         maturity_date: 1_731_536_000_u64,
         document_hash: BytesN::from_array(env, &[0xAB; 32]),
-    };
-    client.initialize(tse, &args);
-    client
+    }
+}
+
+/// Despliega el bono: el constructor lo inicializa en la misma operación.
+fn init<'a>(env: &'a Env, tse: &Address, party: &Address) -> VelarBondClient<'a> {
+    let contract_id = env.register(VelarBond, (tse.clone(), init_args(env, party)));
+    VelarBondClient::new(env, &contract_id)
 }
 
 #[test]
 fn initializes_with_all_fields() {
-    let (env, contract_id, tse, party, _) = setup();
-    let c = init(&env, &contract_id, &tse, &party);
+    let (env, tse, party, _) = setup();
+    let c = init(&env, &tse, &party);
 
     let d = c.details();
     assert_eq!(d.bond_id, String::from_str(&env, "SOL-2026-018"));
@@ -52,18 +54,11 @@ fn initializes_with_all_fields() {
     assert_eq!(c.tse(), tse);
 }
 
-#[test]
-#[should_panic(expected = "Error(Contract, #1)")] // AlreadyInitialized
-fn cannot_initialize_twice() {
-    let (env, contract_id, tse, party, _) = setup();
-    init(&env, &contract_id, &tse, &party);
-    init(&env, &contract_id, &tse, &party);
-}
 
 #[test]
 fn owner_can_transfer_to_buyer() {
-    let (env, contract_id, tse, party, buyer) = setup();
-    let c = init(&env, &contract_id, &tse, &party);
+    let (env, tse, party, buyer) = setup();
+    let c = init(&env, &tse, &party);
 
     c.transfer(&buyer);
 
@@ -74,8 +69,8 @@ fn owner_can_transfer_to_buyer() {
 #[test]
 #[should_panic(expected = "Error(Contract, #6)")] // Frozen
 fn cannot_transfer_when_frozen() {
-    let (env, contract_id, tse, party, buyer) = setup();
-    let c = init(&env, &contract_id, &tse, &party);
+    let (env, tse, party, buyer) = setup();
+    let c = init(&env, &tse, &party);
 
     c.freeze();
     c.transfer(&buyer);
@@ -83,8 +78,8 @@ fn cannot_transfer_when_frozen() {
 
 #[test]
 fn tse_can_freeze_and_unfreeze() {
-    let (env, contract_id, tse, party, buyer) = setup();
-    let c = init(&env, &contract_id, &tse, &party);
+    let (env, tse, party, buyer) = setup();
+    let c = init(&env, &tse, &party);
 
     c.freeze();
     assert_eq!(c.status(), Status::Frozen);
@@ -99,15 +94,15 @@ fn tse_can_freeze_and_unfreeze() {
 #[test]
 #[should_panic(expected = "Error(Contract, #7)")] // SameOwner
 fn cannot_transfer_to_self() {
-    let (env, contract_id, tse, party, _) = setup();
-    let c = init(&env, &contract_id, &tse, &party);
+    let (env, tse, party, _) = setup();
+    let c = init(&env, &tse, &party);
     c.transfer(&party);
 }
 
 #[test]
 fn owner_can_put_in_escrow_and_back_to_active() {
-    let (env, contract_id, tse, party, _) = setup();
-    let c = init(&env, &contract_id, &tse, &party);
+    let (env, tse, party, _) = setup();
+    let c = init(&env, &tse, &party);
 
     c.set_in_escrow();
     assert_eq!(c.status(), Status::InEscrow);
@@ -118,8 +113,8 @@ fn owner_can_put_in_escrow_and_back_to_active() {
 
 #[test]
 fn second_owner_can_resell() {
-    let (env, contract_id, tse, party, buyer) = setup();
-    let c = init(&env, &contract_id, &tse, &party);
+    let (env, tse, party, buyer) = setup();
+    let c = init(&env, &tse, &party);
 
     // party → buyer
     c.transfer(&buyer);
@@ -139,8 +134,8 @@ fn second_owner_can_resell() {
 #[test]
 #[should_panic]
 fn non_owner_cannot_transfer() {
-    let (env, contract_id, tse, party, buyer) = setup();
-    let c = init(&env, &contract_id, &tse, &party);
+    let (env, tse, party, buyer) = setup();
+    let c = init(&env, &tse, &party);
 
     // Remove every mocked authorization: nobody is authorized now.
     env.mock_auths(&[]);
@@ -156,8 +151,8 @@ fn non_owner_cannot_transfer() {
 #[test]
 #[should_panic]
 fn non_tse_cannot_freeze() {
-    let (env, contract_id, tse, party, _) = setup();
-    let c = init(&env, &contract_id, &tse, &party);
+    let (env, tse, party, _) = setup();
+    let c = init(&env, &tse, &party);
 
     env.mock_auths(&[]); // TSE no longer signs
     c.freeze();
@@ -167,8 +162,8 @@ fn non_tse_cannot_freeze() {
 #[test]
 #[should_panic]
 fn non_tse_cannot_unfreeze() {
-    let (env, contract_id, tse, party, _) = setup();
-    let c = init(&env, &contract_id, &tse, &party);
+    let (env, tse, party, _) = setup();
+    let c = init(&env, &tse, &party);
 
     c.freeze(); // valid TSE freeze
     env.mock_auths(&[]); // now drop the TSE signature
@@ -181,8 +176,8 @@ fn non_tse_cannot_unfreeze() {
 #[test]
 #[should_panic(expected = "Error(Contract, #5)")] // InvalidStatus
 fn cannot_unfreeze_when_not_frozen() {
-    let (env, contract_id, tse, party, _) = setup();
-    let c = init(&env, &contract_id, &tse, &party);
+    let (env, tse, party, _) = setup();
+    let c = init(&env, &tse, &party);
 
     c.unfreeze();
 }
@@ -193,8 +188,8 @@ fn cannot_unfreeze_when_not_frozen() {
 #[test]
 #[should_panic]
 fn non_owner_cannot_set_in_escrow() {
-    let (env, contract_id, tse, party, _) = setup();
-    let c = init(&env, &contract_id, &tse, &party);
+    let (env, tse, party, _) = setup();
+    let c = init(&env, &tse, &party);
 
     env.mock_auths(&[]); // owner no longer signs
     c.set_in_escrow();
@@ -205,58 +200,82 @@ fn non_owner_cannot_set_in_escrow() {
 #[test]
 #[should_panic]
 fn non_owner_cannot_set_active() {
-    let (env, contract_id, tse, party, _) = setup();
-    let c = init(&env, &contract_id, &tse, &party);
+    let (env, tse, party, _) = setup();
+    let c = init(&env, &tse, &party);
 
     c.set_in_escrow(); // valid owner action
     env.mock_auths(&[]); // drop the owner's signature
     c.set_active();
 }
 
-/// `details` on an uninitialized contract fails with NotInitialized (#2).
-#[test]
-#[should_panic(expected = "Error(Contract, #2)")] // NotInitialized
-fn details_before_init_fails() {
-    let (env, contract_id, _, _, _) = setup();
-    let c = VelarBondClient::new(&env, &contract_id);
-    c.details();
-}
 
-/// `current_owner` on an uninitialized contract fails with NotInitialized (#2).
-#[test]
-#[should_panic(expected = "Error(Contract, #2)")] // NotInitialized
-fn current_owner_before_init_fails() {
-    let (env, contract_id, _, _, _) = setup();
-    let c = VelarBondClient::new(&env, &contract_id);
-    c.current_owner();
-}
 
-/// `status` on an uninitialized contract fails with NotInitialized (#2).
-#[test]
-#[should_panic(expected = "Error(Contract, #2)")] // NotInitialized
-fn status_before_init_fails() {
-    let (env, contract_id, _, _, _) = setup();
-    let c = VelarBondClient::new(&env, &contract_id);
-    c.status();
-}
 
-/// `tse` on an uninitialized contract fails with NotInitialized (#2).
-#[test]
-#[should_panic(expected = "Error(Contract, #2)")] // NotInitialized
-fn tse_before_init_fails() {
-    let (env, contract_id, _, _, _) = setup();
-    let c = VelarBondClient::new(&env, &contract_id);
-    c.tse();
-}
 
 /// All four read-only views return consistent state after initialization.
 #[test]
 fn views_return_initialized_state() {
-    let (env, contract_id, tse, party, _) = setup();
-    let c = init(&env, &contract_id, &tse, &party);
+    let (env, tse, party, _) = setup();
+    let c = init(&env, &tse, &party);
 
     assert_eq!(c.current_owner(), party);
     assert_eq!(c.status(), Status::Active);
     assert_eq!(c.tse(), tse);
     assert_eq!(c.details().current_owner, party);
+}
+
+/// El constructor exige la firma del TSE: sin ella, el despliegue falla.
+#[test]
+#[should_panic]
+fn deploy_requires_tse_signature() {
+    let env = Env::default();
+    let tse = Address::generate(&env);
+    let party = Address::generate(&env);
+    env.register(VelarBond, (tse, init_args(&env, &party)));
+}
+
+/// El dueño no puede descongelar el bono con `set_active`: solo el TSE con `unfreeze`.
+#[test]
+#[should_panic(expected = "Error(Contract, #6)")] // Frozen
+fn owner_cannot_unfreeze_with_set_active() {
+    let (env, tse, party, _) = setup();
+    let c = init(&env, &tse, &party);
+
+    c.freeze();
+    c.set_active();
+}
+
+/// Un bono congelado no se puede publicar en escrow.
+#[test]
+#[should_panic(expected = "Error(Contract, #6)")] // Frozen
+fn cannot_set_in_escrow_when_frozen() {
+    let (env, tse, party, _) = setup();
+    let c = init(&env, &tse, &party);
+
+    c.freeze();
+    c.set_in_escrow();
+}
+
+/// Congelar un bono publicado y luego llamar `set_active` no lo libera.
+#[test]
+#[should_panic(expected = "Error(Contract, #6)")] // Frozen
+fn frozen_bond_stays_frozen_after_escrow() {
+    let (env, tse, party, buyer) = setup();
+    let c = init(&env, &tse, &party);
+
+    c.set_in_escrow();
+    c.freeze();
+    c.set_active();
+    c.transfer(&buyer);
+}
+
+/// `set_in_escrow` solo aplica a bonos activos.
+#[test]
+#[should_panic(expected = "Error(Contract, #5)")] // InvalidStatus
+fn cannot_set_in_escrow_twice() {
+    let (env, tse, party, _) = setup();
+    let c = init(&env, &tse, &party);
+
+    c.set_in_escrow();
+    c.set_in_escrow();
 }

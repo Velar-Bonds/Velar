@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { Account, Keypair, nativeToScVal } from '@stellar/stellar-sdk';
+import { Account, Address, Keypair, nativeToScVal } from '@stellar/stellar-sdk';
 import { SorobanBondService } from './soroban-bond.service';
 import { WalletService } from './wallet.service';
 
@@ -130,15 +130,22 @@ describe('SorobanBondService', () => {
   });
 
   describe('deployBond()', () => {
-    it('despliega e inicializa el contrato, devolviendo contractId e initTxHash', async () => {
+    it('despliega el contrato con el constructor en una sola transacción', async () => {
       service = await createService();
 
       const result = await service.deployBond(bondInput);
 
       expect(result).toEqual({ contractId: CONTRACT_ID, initTxHash: 'tx-hash' });
-      // deploy + initialize = 2 transacciones enviadas
-      expect(server.sendTransaction).toHaveBeenCalledTimes(2);
+      // deploy + constructor = 1 transacción (no hay initialize aparte)
+      expect(server.sendTransaction).toHaveBeenCalledTimes(1);
       expect(wallets.keypairFor).toHaveBeenCalledWith(PLATFORM_KP.publicKey());
+
+      // la operación lleva los argumentos del constructor: (tse, args)
+      const tx = server.sendTransaction.mock.calls[0][0];
+      const fn = tx.operations[0].func;
+      const ctorArgs = fn.createContractV2().constructorArgs();
+      expect(ctorArgs).toHaveLength(2);
+      expect(Address.fromScVal(ctorArgs[0]).toString()).toBe(TSE_KP.publicKey());
     });
 
     it('falla si Soroban no está habilitado', async () => {
@@ -159,7 +166,7 @@ describe('SorobanBondService', () => {
       expect(server.sendTransaction).not.toHaveBeenCalled();
     });
 
-    it('propaga el error si falla el deploy antes de inicializar', async () => {
+    it('propaga el error si falla el deploy', async () => {
       service = await createService();
       server.sendTransaction.mockResolvedValueOnce({
         status: 'ERROR',
@@ -169,18 +176,6 @@ describe('SorobanBondService', () => {
       await expect(service.deployBond(bondInput)).rejects.toThrow(
         'Soroban deploy falló: La cuenta no es el TSE autorizado (contract error #4)',
       );
-    });
-
-    it('tolera un fallo en initialize y devuelve "deployed-only"', async () => {
-      service = await createService();
-      // el deploy va bien, initialize es rechazado por la red
-      server.sendTransaction
-        .mockResolvedValueOnce({ status: 'PENDING', hash: 'deploy-hash' })
-        .mockResolvedValueOnce({ status: 'ERROR', errorResult: 'Error(Contract, #1)' });
-
-      const result = await service.deployBond(bondInput);
-
-      expect(result).toEqual({ contractId: CONTRACT_ID, initTxHash: 'deployed-only' });
     });
 
     it('falla si no se puede extraer el contractId del resultado del deploy', async () => {

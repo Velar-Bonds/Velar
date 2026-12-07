@@ -32,7 +32,7 @@ import {
  *
  * Variables de entorno:
  *   SOROBAN_VELAR_BOND_WASM_HASH=<hex 64 chars del wasm subido>
- *   SOROBAN_TSE_ADDRESS=<wallet del TSE que firma initialize>
+ *   SOROBAN_TSE_ADDRESS=<wallet del TSE que autoriza el despliegue (constructor)>
  */
 @Injectable()
 export class SorobanBondService {
@@ -53,8 +53,10 @@ export class SorobanBondService {
   }
 
   /**
-   * Despliega un contrato `VelarBond` nuevo y lo inicializa con los datos
-   * del bono. Devuelve el contractId que debe guardarse en `bonds.soroban_contract_id`.
+   * Despliega un contrato `VelarBond` nuevo con los datos del bono. El contrato
+   * se inicializa en su constructor, dentro de la misma transacción del deploy,
+   * así nadie puede inicializarlo antes que el TSE. Devuelve el contractId que
+   * debe guardarse en `bonds.soroban_contract_id`.
    */
   async deployBond(input: {
     partyOwner: string;
@@ -81,27 +83,8 @@ export class SorobanBondService {
     const sourceAddress = this.wallets.platformAddress!;
     const sourceKp = this.wallets.keypairFor(sourceAddress);
 
-    // ── Paso 1: deploy del contrato (crea una instancia a partir del WASM ya subido)
-    const wasmHashBuf = Buffer.from(this.wasmHash, 'hex');
-
-    const deployOp = Operation.createCustomContract({
-      address: Address.fromString(sourceAddress),
-      wasmHash: wasmHashBuf,
-    });
-
-    const { hash: deployHash, result: deployStatus } = await this.submitOp(
-      deployOp,
-      sourceKp,
-      'deploy',
-    );
-    const contractId = this.extractContractId(deployStatus);
-    this.logger.log(`Bono ${input.bondId} desplegado: contract=${contractId} tx=${deployHash}`);
-
-    // ── Paso 2: initialize con todos los atributos.
-    // Soroban limita las funciones a 10 parámetros, así que el contrato
+    // Soroban limita las funciones a 10 parámetros, así que el constructor
     // recibe `(tse, args)` donde `args` es un struct InitArgs.
-    const contract = new Contract(contractId);
-
     const initArgs = nativeToScVal(
       {
         party_id: input.partyId,
@@ -133,25 +116,22 @@ export class SorobanBondService {
       },
     );
 
-    const initOp = contract.call(
-      'initialize',
-      Address.fromString(this.tseAddress).toScVal(),
-      initArgs,
+    // Deploy + constructor en una sola transacción.
+    const deployOp = Operation.createCustomContract({
+      address: Address.fromString(sourceAddress),
+      wasmHash: Buffer.from(this.wasmHash, 'hex'),
+      constructorArgs: [Address.fromString(this.tseAddress).toScVal(), initArgs],
+    });
+
+    const { hash: initTxHash, result: deployStatus } = await this.submitOp(
+      deployOp,
+      sourceKp,
+      'deploy',
     );
+    const contractId = this.extractContractId(deployStatus);
+    this.logger.log(`Bono ${input.bondId} desplegado e inicializado: contract=${contractId} tx=${initTxHash}`);
 
-    let initTxHash: string | undefined;
-    try {
-      const { hash } = await this.submitOp(initOp, sourceKp, 'initialize');
-      initTxHash = hash;
-      this.logger.log(`Bono ${input.bondId} inicializado on-chain (${initTxHash})`);
-    } catch (e) {
-      // El contrato se desplegó pero initialize falló. Devolvemos el contractId
-      // igual para que se guarde en BD y el chip aparezca. El init se puede
-      // re-intentar después o el contrato puede usarse solo para auditoría.
-      this.logger.warn(`initialize falló pero contrato ${contractId} fue desplegado: ${(e as Error).message}`);
-    }
-
-    return { contractId, initTxHash: initTxHash ?? `deployed-only` };
+    return { contractId, initTxHash };
   }
 
   /** Lee los atributos del bono directamente del contrato (gratis, simulación). */
