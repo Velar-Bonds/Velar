@@ -123,7 +123,7 @@ export function TraceabilityView({ idOrToken }: { idOrToken: string }) {
               </div>
 
               <div className="mt-5 flex flex-wrap gap-2">
-                <a href={bondExplorerUrl(bond.sorobanContractId, bond.bondId)} target="_blank" rel="noreferrer"
+                <a href={bondExplorerUrl(bond.sorobanContractId, bond.bondId, bond.stellarIssuerPublicKey)} target="_blank" rel="noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-xl border border-outline-variant/40 bg-white px-3 py-2 text-sm font-medium transition hover:border-primary-container/50">
                   <ExternalLink size={14} /> Ver activo en Stellar
                 </a>

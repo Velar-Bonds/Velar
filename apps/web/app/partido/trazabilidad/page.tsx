@@ -7,7 +7,7 @@ import { useSession, apiFetch } from '../../../lib/api';
 import { unwrapPaginated } from '../../../lib/pagination';
 import { bondExplorerUrl } from '../../../lib/stellar';
 
-type Bond = { token_id: string; bond_id: string; status: string; face_value: number | null; soroban_contract_id?: string | null };
+type Bond = { token_id: string; bond_id: string; status: string; face_value: number | null; soroban_contract_id?: string | null; stellar_issuer_public_key?: string | null };
 
 const fmtDate = (d?: string) => d ? new Date(d).toLocaleDateString('es-CR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 const fmt = (n: number | null | undefined) => n == null ? '—' : '₡' + Number(n).toLocaleString('es-CR');
@@ -112,7 +112,7 @@ export default function PartidoTrazabilidadPage() {
                       className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100">
                       <ShieldCheck size={13} /> Procedencia verificada
                     </button>
-                    <a href={bondExplorerUrl(bond.soroban_contract_id, bond.bond_id)} target="_blank" rel="noopener noreferrer"
+                    <a href={bondExplorerUrl(bond.soroban_contract_id, bond.bond_id, bond.stellar_issuer_public_key)} target="_blank" rel="noopener noreferrer"
                       className="flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-4 py-2.5 text-xs font-medium text-primary transition hover:bg-blue-100">
                       <ExternalLink size={13} /> Ver transacciones en Stellar Expert
                     </a>

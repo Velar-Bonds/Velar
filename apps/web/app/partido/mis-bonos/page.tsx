@@ -25,6 +25,7 @@ type Bond = {
   issue_date?: string;
   maturity_date?: string;
   soroban_contract_id?: string | null;
+  stellar_issuer_public_key?: string | null;
   parties?: { name?: string };
 };
 
@@ -162,7 +163,7 @@ export default function PartidoMisBonosPage() {
                           aria-label={`Gestionar el contrato del bono ${b.bond_id}`}>
                           <FileCog size={12} /> Gestión de contrato
                         </button>
-                        <a href={bondExplorerUrl(b.soroban_contract_id, b.bond_id)} target="_blank" rel="noopener noreferrer"
+                        <a href={bondExplorerUrl(b.soroban_contract_id, b.bond_id, b.stellar_issuer_public_key)} target="_blank" rel="noopener noreferrer"
                           className="flex items-center gap-1 rounded-lg border border-outline-variant/40 px-2.5 py-1.5 text-xs text-on-surface-variant transition hover:text-primary">
                           <ExternalLink size={12} /> Stellar
                         </a>
