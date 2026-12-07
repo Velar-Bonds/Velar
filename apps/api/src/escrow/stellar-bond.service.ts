@@ -214,7 +214,16 @@ export class StellarBondService {
     return { txHash: res.hash, priceRecorded: true };
   }
 
-  /** @deprecated — movimiento de bono ahora lo hace TrustlessWork.fundEscrow */
+  /** Cuenta canasta (escrow) que retiene el token del bono durante la venta. */
+  get escrowAddress(): string | undefined {
+    return this.wallets.escrowAddress;
+  }
+
+  /**
+   * Mueve el token del bono del dueño a la canasta (escrow) al aceptar la venta.
+   * El escrow de Trustless Work solo custodia el USDC simbólico del pago; el
+   * token del bono lo retiene esta cuenta hasta releaseFromEscrow/returnFromEscrow.
+   */
   async lockInEscrow(bondId: string, ownerAddress: string, amount?: number): Promise<string> {
     const asset = this.assetFor(bondId);
     await this.ensureTrustline(this.wallets.escrowAddress!, asset);

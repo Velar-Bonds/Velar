@@ -1,5 +1,6 @@
 import {
   Injectable, BadRequestException, ForbiddenException, NotFoundException, Logger,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { SupabaseService } from '../common/supabase/supabase.service';
@@ -13,6 +14,11 @@ import {
   NotificationType, RequestTransferInput, Role, TransferStatus,
   DEFAULT_COUNTRY, getCountryProfile,
 } from '@velar/types';
+
+/** USDC de testnet que representa el pago dentro del escrow de Trustless Work. */
+const PAYMENT_ESCROW_USDC = 1;
+
+type OnChainBond = { bond_id: string; stellar_status?: string | null };
 
 @Injectable()
 export class TransfersService {
@@ -459,58 +465,18 @@ export class TransfersService {
     const fromWallet = await this.walletOf(transfer.from_owner);
     const toWallet = await this.walletOf(transfer.to_owner);
     const saleAmount = Number(transfer.amount) || 1;
-    // En testnet usamos 1 USDC simbólico — el precio real está en BD (colones)
-    const amountUsdc = 1;
 
-    let twContractId: string | undefined;
-    let twDeployTx: string | undefined;
-    let twFundTx: string | undefined;
-    let lockTx: string | undefined;
-
-    if (this.trustlessWork.enabled && fromWallet && toWallet) {
-      try {
-        // 1. Provision USDC al comprador para que pueda fondear el escrow (testnet)
-        await this.stellar.provisionUsdc(toWallet, amountUsdc);
-        await new Promise((r) => setTimeout(r, 3000));
-
-        // 2. Deploy contrato TW con USDC como asset custodiado
-        const deployed = await this.trustlessWork.deployEscrow({
-          bondId: bond.bond_id,
-          bondAssetCode: this.stellar.assetCodeFor(bond.bond_id),
-          sellerAddress: fromWallet,
-          buyerAddress: toWallet,
-          transferId: transfer.id,
-          amountUsdc,
-        });
-        twContractId = deployed.contractId;
-        twDeployTx = deployed.deployTx;
-
-        // 3. Comprador deposita USDC en el contrato TW (queda bloqueado)
-        twFundTx = await this.trustlessWork.fundEscrow(twContractId, toWallet, amountUsdc);
-
-        // 4. Bono entra a wallet escrow del backend (garantía de entrega)
-        if (fromWallet) {
-          try {
-            lockTx = await this.stellar.lockInEscrow(bond.bond_id, fromWallet, saleAmount);
-          } catch (e) {
-            this.logger.warn(`lockInEscrow falló: ${(e as Error).message}`);
-          }
-        }
-      } catch (e) {
-        this.logger.warn(`TrustlessWork deploy/fund falló (sigue el flujo): ${(e as Error).message}`);
-      }
-    } else if (this.stellar.enabled && fromWallet) {
-      try {
-        lockTx = await this.stellar.lockInEscrow(bond.bond_id, fromWallet, saleAmount);
-      } catch (e) {
-        this.logger.warn(`lockInEscrow falló: ${(e as Error).message}`);
-      }
-    }
+    // 1. El token del bono entra a la canasta. Si falla, la oferta vuelve a su estado.
+    const lockTx = await this.lockBondOnChain(bond, fromWallet, saleAmount, transferId, transfer.bond_token_id, {
+      status: TransferStatus.SOLICITADA,
+    });
+    // 2. Escrow de Trustless Work con el pago simbólico (no bloquea el flujo del bono).
+    const tw = await this.openPaymentEscrow(transfer, bond, fromWallet, toWallet);
 
     const { data: updated } = await this.supabase.admin
       .from('transfers').update({
         status: TransferStatus.EN_ESCROW,
-        escrow_contract_id: twContractId ?? null,
+        escrow_contract_id: tw.twContractId ?? null,
       }).eq('id', transferId).select().single();
 
     await this.audit.emit({
@@ -518,7 +484,7 @@ export class TransfersService {
       bondTokenId: transfer.bond_token_id,
       transferId,
       actorId,
-      payload: { twContractId, twDeployTx, twFundTx, lockTx, amountUsdc },
+      payload: { ...tw, lockTx },
     });
     await this.notifications.emit(transfer.to_owner, NotificationType.OFFER_ACCEPTED, { transferId, bondTokenId: transfer.bond_token_id, bondId: bond.bond_id, amount: transfer.amount });
     return updated;
@@ -599,46 +565,17 @@ export class TransfersService {
     const fromWallet = await this.walletOf(transfer.from_owner);
     const toWallet = await this.walletOf(transfer.to_owner);
     const saleAmount = Number(transfer.counter_offer_amount) || 1;
-    const amountUsdc = 1;
 
-    let twContractId: string | undefined;
-    let twDeployTx: string | undefined;
-    let twFundTx: string | undefined;
-    let lockTx: string | undefined;
-
-    if (this.trustlessWork.enabled && fromWallet && toWallet) {
-      try {
-        await this.stellar.provisionUsdc(toWallet, amountUsdc);
-        await new Promise((r) => setTimeout(r, 3000));
-
-        const deployed = await this.trustlessWork.deployEscrow({
-          bondId: bond.bond_id,
-          bondAssetCode: this.stellar.assetCodeFor(bond.bond_id),
-          sellerAddress: fromWallet,
-          buyerAddress: toWallet,
-          transferId: transfer.id,
-          amountUsdc,
-        });
-        twContractId = deployed.contractId;
-        twDeployTx = deployed.deployTx;
-        twFundTx = await this.trustlessWork.fundEscrow(twContractId, toWallet, amountUsdc);
-
-        if (fromWallet) {
-          try { lockTx = await this.stellar.lockInEscrow(bond.bond_id, fromWallet, saleAmount); }
-          catch (e) { this.logger.warn(`lockInEscrow falló: ${(e as Error).message}`); }
-        }
-      } catch (e) {
-        this.logger.warn(`TrustlessWork deploy/fund falló (sigue el flujo): ${(e as Error).message}`);
-      }
-    } else if (this.stellar.enabled && fromWallet) {
-      try { lockTx = await this.stellar.lockInEscrow(bond.bond_id, fromWallet, saleAmount); }
-      catch (e) { this.logger.warn(`lockInEscrow falló: ${(e as Error).message}`); }
-    }
+    const lockTx = await this.lockBondOnChain(bond, fromWallet, saleAmount, transferId, transfer.bond_token_id, {
+      status: TransferStatus.CONTRAOFERTA,
+      amount: transfer.amount,
+    });
+    const tw = await this.openPaymentEscrow(transfer, bond, fromWallet, toWallet);
 
     const { data: updated } = await this.supabase.admin
       .from('transfers').update({
         status: TransferStatus.EN_ESCROW,
-        escrow_contract_id: twContractId ?? null,
+        escrow_contract_id: tw.twContractId ?? null,
       }).eq('id', transferId).select().single();
 
     await this.audit.emit({
@@ -646,7 +583,7 @@ export class TransfersService {
       bondTokenId: transfer.bond_token_id,
       transferId,
       actorId,
-      payload: { acceptedCounterOffer: transfer.counter_offer_amount, twContractId, twDeployTx, twFundTx, lockTx, amountUsdc },
+      payload: { acceptedCounterOffer: transfer.counter_offer_amount, ...tw, lockTx },
     });
     await this.notifications.emit(transfer.from_owner, NotificationType.OFFER_ACCEPTED, { transferId, bondTokenId: transfer.bond_token_id, bondId: bond.bond_id, amount: transfer.counter_offer_amount });
     return updated;
@@ -720,32 +657,37 @@ export class TransfersService {
 
     const bond = await this.getBond(transfer.bond_token_id);
     const fromWallet = await this.walletOf(transfer.from_owner);
+    const toWallet = await this.walletOf(transfer.to_owner);
     const amount = Number(transfer.amount) || 0;
 
-    let twApproveTx: string | undefined;
-    let twReleaseTx: string | undefined;
+    // 1. El token del bono sale de la canasta hacia el comprador, con el precio en
+    //    VCRC en la misma transacción. Si falla, nada cambia y se puede reintentar.
+    let releaseTx: string | undefined;
     let priceRecorded = false;
-    let priceTxHash: string | undefined;
-
-    if (this.trustlessWork.enabled && transfer.escrow_contract_id) {
+    if (this.isOnChain(bond) && toWallet) {
       try {
-        // 1. Aprueba el milestone (plataforma confirma que el pago fue válido)
-        twApproveTx = await this.trustlessWork.approveMilestone(transfer.escrow_contract_id);
-        // 2. TW libera el token del bono al comprador (receiver del contrato)
-        twReleaseTx = await this.trustlessWork.releaseFunds(transfer.escrow_contract_id);
+        const res = await this.releaseBondOnChain(bond, fromWallet, toWallet, amount);
+        releaseTx = res.txHash;
+        priceRecorded = res.priceRecorded;
       } catch (e) {
-        this.logger.warn(`TrustlessWork approve/release falló: ${(e as Error).message}`);
+        this.logger.error(`release on-chain falló (transfer ${transferId}): ${(e as Error).message}`);
+        throw new ServiceUnavailableException(
+          'No se pudo entregar el bono al comprador en la blockchain. No se cambió nada; probá de nuevo.',
+        );
       }
     }
 
-    // Registra el precio en VCRC on-chain (analytics) — separado del movimiento del bono
-    if (this.stellar.enabled && fromWallet && amount > 0) {
+    // 2. Trustless Work paga el USDC simbólico al vendedor (no bloquea la entrega).
+    let twApproveTx: string | undefined;
+    let twReleaseTx: string | undefined;
+    let twError: string | undefined;
+    if (this.trustlessWork.enabled && transfer.escrow_contract_id) {
       try {
-        const res = await this.stellar.recordPrice(bond.bond_id, amount, fromWallet);
-        priceRecorded = res.priceRecorded;
-        priceTxHash = res.txHash;
+        twApproveTx = await this.trustlessWork.approveMilestone(transfer.escrow_contract_id);
+        twReleaseTx = await this.trustlessWork.releaseFunds(transfer.escrow_contract_id);
       } catch (e) {
-        this.logger.warn(`recordPrice VCRC falló: ${(e as Error).message}`);
+        twError = (e as Error).message;
+        this.logger.warn(`TrustlessWork approve/release falló: ${twError}`);
       }
     }
 
@@ -758,10 +700,10 @@ export class TransfersService {
       bondTokenId: transfer.bond_token_id,
       transferId,
       actorId,
-      payload: { newOwner: transfer.to_owner, twApproveTx, twReleaseTx, priceRecorded },
-      txHash: twReleaseTx ?? priceTxHash,
+      payload: { newOwner: transfer.to_owner, releaseTx, twApproveTx, twReleaseTx, twError, priceRecorded },
+      txHash: releaseTx ?? twReleaseTx,
     });
-    return { success: true, newOwner: transfer.to_owner, txHash: twReleaseTx, priceRecorded, twApproveTx, twReleaseTx };
+    return { success: true, newOwner: transfer.to_owner, txHash: releaseTx, priceRecorded, twApproveTx, twReleaseTx };
   }
 
   /** El dueño solicita al TSE que saque el bono del escrow (cancelación con disputa). */
@@ -810,16 +752,10 @@ export class TransfersService {
     if (!transfer.return_requested_at) throw new BadRequestException('No hay solicitud de retorno pendiente');
     if (transfer.return_approved_at) throw new BadRequestException('Ya fue aprobada');
 
+    const bond = await this.getBond(transfer.bond_token_id);
     const ownerWallet = await this.walletOf(transfer.from_owner);
-
-    let returnTx: string | undefined;
-    if (this.trustlessWork.enabled && transfer.escrow_contract_id && ownerWallet) {
-      try {
-        returnTx = await this.trustlessWork.returnToSeller(transfer.escrow_contract_id, ownerWallet);
-      } catch (e) {
-        this.logger.warn(`TrustlessWork returnToSeller falló: ${(e as Error).message}`);
-      }
-    }
+    const returnTx = await this.returnBondOnChain(bond, ownerWallet, transferId);
+    const { refundTx, refundError } = await this.refundPaymentEscrow(transfer);
 
     await Promise.all([
       this.supabase.admin.from('bonds').update({ status: BondStatus.ACTIVO }).eq('token_id', transfer.bond_token_id),
@@ -836,9 +772,9 @@ export class TransfersService {
       bondTokenId: transfer.bond_token_id,
       transferId,
       actorId,
-      payload: { kind: 'return_approved', returnTx },
+      payload: { kind: 'return_approved', returnTx, refundTx, refundError },
     });
-    return { success: true, returnTx };
+    return { success: true, returnTx, refundTx };
   }
 
   /** TSE rechaza la solicitud de retorno (la negociación continúa normal). */
@@ -864,12 +800,142 @@ export class TransfersService {
     const cancellable = [TransferStatus.SOLICITADA, TransferStatus.CONTRAOFERTA, TransferStatus.ACEPTADA, TransferStatus.EN_ESCROW];
     if (!cancellable.includes(transfer.status)) throw new BadRequestException('Cannot cancel at this stage');
 
+    // Si el token ya entró a la canasta, vuelve al vendedor antes de cancelar.
+    let returnTx: string | undefined;
+    let refundTx: string | undefined;
+    let refundError: string | undefined;
+    if ([TransferStatus.ACEPTADA, TransferStatus.EN_ESCROW].includes(transfer.status)) {
+      const bond = await this.getBond(transfer.bond_token_id);
+      returnTx = await this.returnBondOnChain(bond, await this.walletOf(transfer.from_owner), transferId);
+      ({ refundTx, refundError } = await this.refundPaymentEscrow(transfer));
+    }
+
     await Promise.all([
       this.supabase.admin.from('bonds').update({ status: transfer.status === TransferStatus.EN_ESCROW ? BondStatus.ACTIVO : BondStatus.EN_VENTA }).eq('token_id', transfer.bond_token_id),
       this.supabase.admin.from('transfers').update({ status: TransferStatus.CANCELADA }).eq('id', transferId),
     ]);
-    await this.audit.emit({ type: AuditEventType.TRANSFER_CANCELADA, bondTokenId: transfer.bond_token_id, transferId, actorId, payload: {} });
+    await this.audit.emit({ type: AuditEventType.TRANSFER_CANCELADA, bondTokenId: transfer.bond_token_id, transferId, actorId, payload: { returnTx, refundTx, refundError } });
     return { success: true };
+  }
+
+  // ─── Movimientos on-chain del token del bono ────────────────────────────────
+  // La propiedad del bono vive en Stellar: si un movimiento del token falla, la
+  // operación se corta en vez de dejar la base y la cadena desalineadas.
+  // Solo aplica a bonos con el token emitido (stellar_status = 'confirmed').
+
+  private isOnChain(bond: OnChainBond): boolean {
+    return this.stellar.enabled && bond.stellar_status === 'confirmed';
+  }
+
+  /** Mueve el token del vendedor a la canasta. Si falla, revierte la oferta y corta. */
+  private async lockBondOnChain(
+    bond: OnChainBond,
+    fromWallet: string | null,
+    saleAmount: number,
+    transferId: string,
+    bondTokenId: string,
+    revertTransfer: Record<string, unknown>,
+  ): Promise<string | undefined> {
+    if (!this.isOnChain(bond) || !fromWallet) return undefined;
+    try {
+      return await this.stellar.lockInEscrow(bond.bond_id, fromWallet, saleAmount);
+    } catch (e) {
+      this.logger.error(`lockInEscrow falló (transfer ${transferId}): ${(e as Error).message}`);
+      await Promise.all([
+        this.supabase.admin.from('transfers').update(revertTransfer).eq('id', transferId),
+        this.supabase.admin.from('bonds').update({ status: BondStatus.EN_VENTA }).eq('token_id', bondTokenId),
+      ]);
+      throw new ServiceUnavailableException(
+        'No se pudo bloquear el bono en la blockchain. La oferta quedó como estaba; probá de nuevo.',
+      );
+    }
+  }
+
+  /**
+   * Entrega el token al comprador desde la canasta (idempotente: si el comprador ya
+   * lo tiene, no hace nada). Si el token nunca entró a la canasta, lo pasa por ella.
+   */
+  private async releaseBondOnChain(
+    bond: OnChainBond,
+    fromWallet: string | null,
+    toWallet: string,
+    amount: number,
+  ): Promise<{ txHash?: string; priceRecorded: boolean }> {
+    const bondId = bond.bond_id;
+    const holder = await this.stellar.currentHolder(bondId);
+    if (holder === toWallet) return { priceRecorded: false };
+    if (holder !== this.stellar.escrowAddress) {
+      if (!fromWallet || holder !== fromWallet) {
+        throw new Error(`el token está en una cuenta inesperada (${holder ?? 'ninguna'})`);
+      }
+      await this.stellar.lockInEscrow(bondId, fromWallet, amount || undefined);
+    }
+    return this.stellar.releaseFromEscrow(bondId, toWallet, amount || undefined, fromWallet ?? undefined);
+  }
+
+  /** Devuelve el token de la canasta al vendedor si está ahí. Si falla, corta. */
+  private async returnBondOnChain(
+    bond: OnChainBond,
+    ownerWallet: string | null,
+    transferId: string,
+  ): Promise<string | undefined> {
+    if (!this.isOnChain(bond) || !ownerWallet) return undefined;
+    try {
+      const holder = await this.stellar.currentHolder(bond.bond_id);
+      if (holder !== this.stellar.escrowAddress) return undefined;
+      return await this.stellar.returnFromEscrow(bond.bond_id, ownerWallet);
+    } catch (e) {
+      this.logger.error(`returnFromEscrow falló (transfer ${transferId}): ${(e as Error).message}`);
+      throw new ServiceUnavailableException(
+        'No se pudo devolver el bono al vendedor en la blockchain. No se cambió nada; probá de nuevo.',
+      );
+    }
+  }
+
+  /** Abre el escrow de Trustless Work con el pago simbólico. No corta el flujo si falla. */
+  private async openPaymentEscrow(
+    transfer: { id: string },
+    bond: { bond_id: string },
+    fromWallet: string | null,
+    toWallet: string | null,
+  ): Promise<{ twContractId?: string; twDeployTx?: string; twFundTx?: string; twError?: string; amountUsdc?: number }> {
+    if (!this.trustlessWork.enabled || !fromWallet || !toWallet) return {};
+    try {
+      // Testnet: 1 USDC simbólico; el precio real queda en BD (colones) y en VCRC.
+      await this.stellar.provisionUsdc(toWallet, PAYMENT_ESCROW_USDC);
+      await new Promise((r) => setTimeout(r, 3000));
+      const deployed = await this.trustlessWork.deployEscrow({
+        bondId: bond.bond_id,
+        bondAssetCode: this.stellar.assetCodeFor(bond.bond_id),
+        sellerAddress: fromWallet,
+        buyerAddress: toWallet,
+        transferId: transfer.id,
+        amountUsdc: PAYMENT_ESCROW_USDC,
+      });
+      const twFundTx = await this.trustlessWork.fundEscrow(deployed.contractId, toWallet, PAYMENT_ESCROW_USDC);
+      return { twContractId: deployed.contractId, twDeployTx: deployed.deployTx, twFundTx, amountUsdc: PAYMENT_ESCROW_USDC };
+    } catch (e) {
+      const twError = (e as Error).message;
+      this.logger.warn(`TrustlessWork deploy/fund falló: ${twError}`);
+      return { twError };
+    }
+  }
+
+  /** Devuelve al comprador el USDC del escrow de Trustless Work. No corta el flujo si falla. */
+  private async refundPaymentEscrow(
+    transfer: { to_owner: string; escrow_contract_id?: string | null },
+  ): Promise<{ refundTx?: string; refundError?: string }> {
+    if (!this.trustlessWork.enabled || !transfer.escrow_contract_id) return {};
+    const buyerWallet = await this.walletOf(transfer.to_owner);
+    if (!buyerWallet) return {};
+    try {
+      const refundTx = await this.trustlessWork.refundBuyer(transfer.escrow_contract_id, buyerWallet, PAYMENT_ESCROW_USDC);
+      return { refundTx };
+    } catch (e) {
+      const refundError = (e as Error).message;
+      this.logger.warn(`TrustlessWork refundBuyer falló: ${refundError}`);
+      return { refundError };
+    }
   }
 
   async findMyTransfers(actorId: string, actorRole: Role, page?: string, limit?: string) {
