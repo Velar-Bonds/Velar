@@ -133,7 +133,7 @@ describe('TransfersService.releaseToken (on-chain)', () => {
   it('entrega el token de la canasta al comprador con el precio', async () => {
     const res = await service.releaseToken('t-1', 'seller-1', 'emisor' as never);
 
-    expect(stellar.releaseFromEscrow).toHaveBeenCalledWith('SOL-1', BUYER, 5000, SELLER);
+    expect(stellar.releaseFromEscrow).toHaveBeenCalledWith(expect.objectContaining({ bond_id: 'SOL-1' }), BUYER, 5000, SELLER);
     expect(res.txHash).toBe('tx-release');
     expect(updates.map((u) => u.table)).toEqual(expect.arrayContaining(['bonds', 'transfers']));
   });

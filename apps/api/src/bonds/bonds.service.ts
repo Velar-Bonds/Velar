@@ -524,7 +524,7 @@ export class BondsService {
     // Idempotencia: si ya está confirmado, no re-emitir.
     if ((bond as any).stellar_status === 'confirmed' && (bond as any).stellar_transaction_hash) {
       this.logger.log(`Bono ${bond.bond_id} ya estaba emitido on-chain. No se re-emite.`);
-      return { ok: true, alreadyIssued: true, txHash: (bond as any).stellar_transaction_hash, explorerUrl: this.stellar.explorerUrl(bond.bond_id) };
+      return { ok: true, alreadyIssued: true, txHash: (bond as any).stellar_transaction_hash, explorerUrl: this.stellar.explorerUrl(bond as BondRow) };
     }
 
     try {
@@ -542,7 +542,7 @@ export class BondsService {
       }).eq('token_id', tokenId);
       const txHash = res.txHash;
       await this.audit.emit({ type: AuditEventType.BOND_ASIGNADO, bondTokenId: tokenId, actorId, payload: { onchain: true }, txHash });
-      return { ok: true, txHash, explorerUrl: this.stellar.explorerUrl(bond.bond_id) };
+      return { ok: true, txHash, explorerUrl: this.stellar.explorerUrl({ bond_id: bond.bond_id, stellar_issuer_public_key: res.issuer }) };
     } catch (e: any) {
       // Stellar Horizon devuelve detalles útiles en e.response.data.extras
       const codes = e?.response?.data?.extras?.result_codes;
@@ -710,12 +710,12 @@ export class BondsService {
   async onchainInfo(tokenId: string, actorId: string, actorRole: Role) {
     const bond = await this.findOne(tokenId, actorId, actorRole) as BondRow;
     if (!this.stellar.enabled) return { enabled: false };
-    const holder = await this.stellar.currentHolder(bond.bond_id).catch(() => null);
+    const holder = await this.stellar.currentHolder(bond).catch(() => null);
     return {
       enabled: true,
       assetCode: this.stellar.assetCodeFor(bond.bond_id),
       onchainHolder: holder,
-      assetExplorer: this.stellar.explorerUrl(bond.bond_id),
+      assetExplorer: this.stellar.explorerUrl(bond),
       stellarStatus: bond.stellar_status,
       transactionHash: bond.stellar_transaction_hash,
       ledger: bond.stellar_ledger,

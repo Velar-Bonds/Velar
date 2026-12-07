@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
-  Asset, Horizon, Memo, Operation, TransactionBuilder, BASE_FEE,
+  Asset, Horizon, Keypair, Memo, Operation, TransactionBuilder, BASE_FEE,
 } from '@stellar/stellar-sdk';
 import {
   STELLAR_NETWORK, NETWORK_PASSPHRASE, HORIZON_URL, explorerAssetUrl, explorerTxUrl,
@@ -10,8 +10,9 @@ import { WalletService } from './wallet.service';
 /**
  * Representa cada bono como un TOKEN real en Stellar (testnet).
  *
- * - El bono = un activo Stellar único (cantidad 1, no divisible) emitido por la
- *   cuenta plataforma/emisora.
+ * - El bono = un activo Stellar de 1 unidad, emitido por una cuenta emisora propia
+ *   del bono que se bloquea al emitir (nadie puede emitir más). Los bonos viejos
+ *   siguen con la cuenta plataforma como emisora.
  * - "Tener el bono" = tener ese activo en la cuenta de custodia del dueño.
  * - Transferir = mover el activo:  dueño -> canasta(escrow) -> nuevo dueño.
  * - La historia vive en el ledger de Stellar (pagos del activo), visible en
@@ -24,6 +25,15 @@ import { WalletService } from './wallet.service';
 const USDC_ISSUER_TESTNET = 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5';
 const USDC_ISSUER_MAINNET = 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
 const USDC_ISSUER = STELLAR_NETWORK === 'mainnet' ? USDC_ISSUER_MAINNET : USDC_ISSUER_TESTNET;
+
+/** XLM con que la plataforma crea la cuenta emisora de cada bono (2 reservas base + margen). */
+const BOND_ISSUER_STARTING_XLM = '1.5';
+
+/**
+ * Referencia a un bono: su bond_id (bonos viejos, emitidos por la plataforma) o la
+ * fila con su emisora propia (`stellar_issuer_public_key`).
+ */
+export type BondRef = string | { bond_id: string; stellar_issuer_public_key?: string | null };
 
 type StellarBalance = {
   asset_code?: string;
@@ -57,8 +67,17 @@ export class StellarBondService {
     return code || 'BOND';
   }
 
-  private assetFor(bondId: string): Asset {
-    return new Asset(this.assetCodeFor(bondId), this.wallets.issuerAddress!);
+  private bondIdOf(bond: BondRef): string {
+    return typeof bond === 'string' ? bond : bond.bond_id;
+  }
+
+  /** Emisora del bono: la propia si la tiene; si no (bonos viejos), la plataforma. */
+  private issuerOf(bond: BondRef): string {
+    return (typeof bond === 'string' ? undefined : bond.stellar_issuer_public_key) || this.wallets.issuerAddress!;
+  }
+
+  private assetFor(bond: BondRef): Asset {
+    return new Asset(this.assetCodeFor(this.bondIdOf(bond)), this.issuerOf(bond));
   }
 
   /** Activo VCRC: representación en Stellar de colones, emitido por la plataforma. */
@@ -72,8 +91,9 @@ export class StellarBondService {
   }
 
   /** Explorador público para ver el activo del bono en la blockchain. */
-  explorerUrl(bondId: string): string {
-    return explorerAssetUrl(this.assetCodeFor(bondId), this.wallets.issuerAddress!);
+  explorerUrl(bond: BondRef): string {
+    const asset = this.assetFor(bond);
+    return explorerAssetUrl(asset.getCode(), asset.getIssuer());
   }
 
   private async hasTrustline(account: string, asset: Asset): Promise<boolean> {
@@ -90,8 +110,8 @@ export class StellarBondService {
   }
 
   /** Asegura trustline al token del bono (usado por TW antes de liberar al comprador). */
-  async ensureBondTrustline(account: string, bondId: string): Promise<void> {
-    return this.ensureTrustline(account, this.assetFor(bondId));
+  async ensureBondTrustline(account: string, bond: BondRef): Promise<void> {
+    return this.ensureTrustline(account, this.assetFor(bond));
   }
 
   usdcAsset(): Asset {
@@ -168,15 +188,36 @@ export class StellarBondService {
   }
 
   /**
-   * Emite el token del bono: la emisora crea 1 unidad y la envía al dueño.
+   * Emite el token del bono con una cuenta emisora propia, en una sola transacción:
+   *  1. la plataforma crea la cuenta emisora del bono,
+   *  2. el dueño abre la trustline al activo,
+   *  3. la emisora le paga 1 unidad,
+   *  4. la emisora se bloquea (peso de la llave maestra en 0): nadie puede emitir más.
+   * La llave de la emisora no se guarda: después del paso 4 ya no sirve para nada.
    * Devuelve el código del activo, la emisora y el hash de la transacción.
    */
   async issueBond(bondId: string, ownerAddress: string) {
-    const asset = this.assetFor(bondId);
-    await this.ensureTrustline(ownerAddress, asset);
-    const { txHash, ledger } = await this.payOne(this.wallets.issuerAddress!, ownerAddress, asset, `VELAR:issue:${bondId}`);
-    this.logger.log(`Bono ${bondId} emitido on-chain  a  ${ownerAddress} (${txHash})`);
-    return { assetCode: asset.getCode(), issuer: asset.getIssuer(), owner: ownerAddress, txHash, ledger };
+    const platform = this.wallets.issuerAddress!;
+    const issuerKp = Keypair.random();
+    const asset = new Asset(this.assetCodeFor(bondId), issuerKp.publicKey());
+
+    const src = await this.server.loadAccount(platform);
+    const tx = new TransactionBuilder(src, { fee: BASE_FEE, networkPassphrase: NETWORK_PASSPHRASE })
+      .addOperation(Operation.createAccount({
+        destination: issuerKp.publicKey(),
+        startingBalance: BOND_ISSUER_STARTING_XLM,
+      }))
+      .addOperation(Operation.changeTrust({ source: ownerAddress, asset, limit: '1' }))
+      .addOperation(Operation.payment({ source: issuerKp.publicKey(), destination: ownerAddress, asset, amount: '1' }))
+      .addOperation(Operation.setOptions({ source: issuerKp.publicKey(), masterWeight: 0 }))
+      .addMemo(Memo.text(`VELAR:issue:${bondId}`.slice(0, 28)))
+      .setTimeout(60)
+      .build();
+    tx.sign(this.wallets.keypairFor(platform), this.wallets.keypairFor(ownerAddress), issuerKp);
+
+    const res = await this.server.submitTransaction(tx);
+    this.logger.log(`Bono ${bondId} emitido on-chain  a  ${ownerAddress}, emisora ${issuerKp.publicKey()} bloqueada (${res.hash})`);
+    return { assetCode: asset.getCode(), issuer: asset.getIssuer(), owner: ownerAddress, txHash: res.hash, ledger: res.ledger };
   }
 
   /**
@@ -224,8 +265,9 @@ export class StellarBondService {
    * El escrow de Trustless Work solo custodia el USDC simbólico del pago; el
    * token del bono lo retiene esta cuenta hasta releaseFromEscrow/returnFromEscrow.
    */
-  async lockInEscrow(bondId: string, ownerAddress: string, amount?: number): Promise<string> {
-    const asset = this.assetFor(bondId);
+  async lockInEscrow(bond: BondRef, ownerAddress: string, amount?: number): Promise<string> {
+    const bondId = this.bondIdOf(bond);
+    const asset = this.assetFor(bond);
     await this.ensureTrustline(this.wallets.escrowAddress!, asset);
     const memo = amount ? `escrow:${amount}` : `escrow:${bondId}`;
     const { txHash } = await this.payOne(ownerAddress, this.wallets.escrowAddress!, asset, memo);
@@ -234,8 +276,9 @@ export class StellarBondService {
   }
 
   /** Devuelve el token desde la canasta de escrow al dueño original (cancelación). */
-  async returnFromEscrow(bondId: string, originalOwnerAddress: string): Promise<string> {
-    const asset = this.assetFor(bondId);
+  async returnFromEscrow(bond: BondRef, originalOwnerAddress: string): Promise<string> {
+    const bondId = this.bondIdOf(bond);
+    const asset = this.assetFor(bond);
     await this.ensureTrustline(originalOwnerAddress, asset);
     const { txHash } = await this.payOne(this.wallets.escrowAddress!, originalOwnerAddress, asset, `return:${bondId}`.slice(0, 28));
     this.logger.log(`Bono ${bondId}  de  escrow (devuelto al dueño ${originalOwnerAddress}, tx ${txHash})`);
@@ -253,12 +296,13 @@ export class StellarBondService {
    * garantiza que el cambio de dueño y el registro del precio sean atómicos.
    */
   async releaseFromEscrow(
-    bondId: string,
+    bond: BondRef,
     newOwnerAddress: string,
     amount?: number,
     sellerAddress?: string,
   ): Promise<{ txHash: string; priceRecorded: boolean }> {
-    const asset = this.assetFor(bondId);
+    const bondId = this.bondIdOf(bond);
+    const asset = this.assetFor(bond);
     const vcrc = this.paymentAsset();
     // Asegura trustlines (en txs separadas, son idempotentes y rápidas)
     await this.ensureTrustline(newOwnerAddress, asset);
@@ -308,8 +352,8 @@ export class StellarBondService {
   }
 
   /** Devuelve la cuenta que actualmente tiene el token (dueño on-chain). */
-  async currentHolder(bondId: string): Promise<string | null> {
-    const asset = this.assetFor(bondId);
+  async currentHolder(bond: BondRef): Promise<string | null> {
+    const asset = this.assetFor(bond);
     const accounts = await this.server.accounts().forAsset(asset).call();
     const holder = (accounts.records as StellarAssetAccount[]).find((a) =>
       a.balances.some(
@@ -338,8 +382,9 @@ export class StellarBondService {
    * El front la firma con Freighter y la reenvía a submitSignedXdr. El backend
    * NO firma nada en este camino: es 100% no custodial.
    */
-  async buildBondPaymentXdr(source: string, destination: string, bondId: string): Promise<string> {
-    const asset = this.assetFor(bondId);
+  async buildBondPaymentXdr(source: string, destination: string, bond: BondRef): Promise<string> {
+    const bondId = this.bondIdOf(bond);
+    const asset = this.assetFor(bond);
     const account = await this.server.loadAccount(source);
     const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: NETWORK_PASSPHRASE })
       .addOperation(Operation.payment({ destination, asset, amount: '1' }))
@@ -370,12 +415,13 @@ export class StellarBondService {
   async buildInstantBuyXdr(params: {
     buyerAddress: string;
     sellerAddress: string;
-    bondId: string;
+    bondId: BondRef;
     usdcAmount: string;
   }): Promise<string> {
-    const { buyerAddress, sellerAddress, bondId, usdcAmount } = params;
+    const { buyerAddress, sellerAddress, usdcAmount } = params;
+    const bondId = this.bondIdOf(params.bondId);
     const usdc = this.usdcAsset();
-    const bondAsset = this.assetFor(bondId);
+    const bondAsset = this.assetFor(params.bondId);
 
     // El vendedor debe poder recibir USDC (trustline custodial, idempotente).
     await this.ensureUsdcTrustline(sellerAddress);

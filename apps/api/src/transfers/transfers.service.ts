@@ -18,7 +18,7 @@ import {
 /** USDC de testnet que representa el pago dentro del escrow de Trustless Work. */
 const PAYMENT_ESCROW_USDC = 1;
 
-type OnChainBond = { bond_id: string; stellar_status?: string | null };
+type OnChainBond = { bond_id: string; stellar_status?: string | null; stellar_issuer_public_key?: string | null };
 
 @Injectable()
 export class TransfersService {
@@ -91,7 +91,7 @@ export class TransfersService {
     const destination = (await this.selfCustodyKeyOf(transfer.to_owner)) ?? (await this.walletOf(transfer.to_owner));
     if (!destination) throw new BadRequestException('El comprador no tiene una wallet de destino.');
 
-    const xdr = await this.stellar.buildBondPaymentXdr(source, destination, bond.bond_id);
+    const xdr = await this.stellar.buildBondPaymentXdr(source, destination, bond);
     return {
       xdr,
       networkPassphrase: this.stellar.networkPassphrase,
@@ -182,7 +182,7 @@ export class TransfersService {
     const usdcAmount = this.usdcAmountFromCrc(priceCrc);
 
     const xdr = await this.stellar.buildInstantBuyXdr({
-      buyerAddress, sellerAddress, bondId: bond.bond_id, usdcAmount,
+      buyerAddress, sellerAddress, bondId: bond, usdcAmount,
     });
     return {
       xdr,
@@ -266,7 +266,7 @@ export class TransfersService {
     const usdcAmount = this.usdcAmountFromCrc(priceCrc);
 
     const xdr = await this.stellar.buildInstantBuyXdr({
-      buyerAddress, sellerAddress, bondId: bond.bond_id, usdcAmount,
+      buyerAddress, sellerAddress, bondId: bond, usdcAmount,
     });
     return {
       xdr,
@@ -838,7 +838,7 @@ export class TransfersService {
   ): Promise<string | undefined> {
     if (!this.isOnChain(bond) || !fromWallet) return undefined;
     try {
-      return await this.stellar.lockInEscrow(bond.bond_id, fromWallet, saleAmount);
+      return await this.stellar.lockInEscrow(bond, fromWallet, saleAmount);
     } catch (e) {
       this.logger.error(`lockInEscrow falló (transfer ${transferId}): ${(e as Error).message}`);
       await Promise.all([
@@ -861,16 +861,15 @@ export class TransfersService {
     toWallet: string,
     amount: number,
   ): Promise<{ txHash?: string; priceRecorded: boolean }> {
-    const bondId = bond.bond_id;
-    const holder = await this.stellar.currentHolder(bondId);
+    const holder = await this.stellar.currentHolder(bond);
     if (holder === toWallet) return { priceRecorded: false };
     if (holder !== this.stellar.escrowAddress) {
       if (!fromWallet || holder !== fromWallet) {
         throw new Error(`el token está en una cuenta inesperada (${holder ?? 'ninguna'})`);
       }
-      await this.stellar.lockInEscrow(bondId, fromWallet, amount || undefined);
+      await this.stellar.lockInEscrow(bond, fromWallet, amount || undefined);
     }
-    return this.stellar.releaseFromEscrow(bondId, toWallet, amount || undefined, fromWallet ?? undefined);
+    return this.stellar.releaseFromEscrow(bond, toWallet, amount || undefined, fromWallet ?? undefined);
   }
 
   /** Devuelve el token de la canasta al vendedor si está ahí. Si falla, corta. */
@@ -881,9 +880,9 @@ export class TransfersService {
   ): Promise<string | undefined> {
     if (!this.isOnChain(bond) || !ownerWallet) return undefined;
     try {
-      const holder = await this.stellar.currentHolder(bond.bond_id);
+      const holder = await this.stellar.currentHolder(bond);
       if (holder !== this.stellar.escrowAddress) return undefined;
-      return await this.stellar.returnFromEscrow(bond.bond_id, ownerWallet);
+      return await this.stellar.returnFromEscrow(bond, ownerWallet);
     } catch (e) {
       this.logger.error(`returnFromEscrow falló (transfer ${transferId}): ${(e as Error).message}`);
       throw new ServiceUnavailableException(
