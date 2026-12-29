@@ -14,7 +14,7 @@ export class LoginDto implements LoginInput {
   @IsEmail()
   email!: string;
 
-  @ApiProperty({ example: 'Velar12345!' })
+  @ApiProperty({ example: 'una-clave-larga' })
   @IsString()
   @IsNotEmpty()
   password!: string;
@@ -32,7 +32,7 @@ export class ResetPasswordDto {
   @IsNotEmpty()
   tokenHash!: string;
 
-  @ApiProperty({ minLength: 8, example: 'Velar12345!' })
+  @ApiProperty({ minLength: 8, example: 'una-clave-larga' })
   @IsString()
   @MinLength(8)
   password!: string;
@@ -49,7 +49,7 @@ export class RegisterDto implements RegisterInput {
   @IsEmail()
   email!: string;
 
-  @ApiProperty({ minLength: 8, example: 'Velar12345!' })
+  @ApiProperty({ minLength: 8, example: 'una-clave-larga' })
   @IsString()
   @MinLength(8)
   password!: string;

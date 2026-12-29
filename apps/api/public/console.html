@@ -75,7 +75,7 @@
 </div>
 
 <script>
-const SUPA='https://nqdwmubpnaeukkocrnrs.supabase.co', ANON='sb_publishable_JknXcCiIpETjRHEEhHUbBg_r0cCNo9y', PASS='Velar12345!';
+const SUPA='https://nqdwmubpnaeukkocrnrs.supabase.co', ANON='sb_publishable_JknXcCiIpETjRHEEhHUbBg_r0cCNo9y', PASS=prompt('Contraseña de las cuentas de demostración')||'';
 let token=null, me=null;
 const isTSE=()=>me&&['tse','admin'].includes(me.role);
 const isParty=()=>me&&me.role==='emisor';

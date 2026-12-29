@@ -1,7 +1,7 @@
 # @velar/config
 
 Shared ESLint and TypeScript configuration for the VELAR monorepo, so every
-consumer (`apps/web`, `packages/ui`, the `ui-sandbox` example, …) gets the same
+consumer (`apps/web`, `packages/ui`, …) gets the same
 rules instead of duplicating them.
 
 ## TypeScript

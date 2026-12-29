@@ -17,7 +17,7 @@ con auditoría en tiempo real para el **TSE** (Tribunal Supremo de Elecciones de
 y luego lo libera al nuevo dueño. La propiedad y la historia viven en la **blockchain**.
 **Supabase = solo auth.** Todo evento crítico queda además en un registro de auditoría inmutable.
 
-Para verlo funcionar: `docs/DEMO.md` (`npm run demo:flow`).
+Para verlo funcionar: `docs/DEMO.md` (`npm run demo:flow -w api`).
 
 ## 1. Stack y estructura (NO lo cambies)
 
@@ -109,8 +109,8 @@ Reglas duras:
 npm install
 npm run dev            # levanta api (3001) y web (3000)
 # o por separado:
-npm run dev --workspace apps/api
-npm run dev --workspace apps/web
+npx turbo run dev --filter=api
+npx turbo run dev --filter=web
 ```
 
 Variables de entorno: copiá `apps/api/.env.example`  a  `apps/api/.env` y
@@ -123,9 +123,8 @@ hay que instalar `ws` y hacer polyfill de `globalThis.WebSocket` antes de crear 
 ## 7. Definición de "terminado" para cualquier cambio
 
 Antes de decir que algo está listo:
-- [ ] `npm run build` pasa en el workspace que tocaste.
-- [ ] `npm run lint` sin errores nuevos.
-- [ ] El backend arranca sin crashear (`npm run dev --workspace apps/api`).
+- [ ] `npm run lint`, `npm run typecheck`, `npm test` y `npm run build` pasan.
+- [ ] El backend arranca sin crashear (`npx turbo run dev --filter=api`).
 - [ ] No agregaste secretos al repo.
 - [ ] No rompiste el flujo de §4 ni las reglas de §3.
 - [ ] Hiciste commit con mensaje claro (sin force-push a `main`).

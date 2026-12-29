@@ -6,7 +6,7 @@ import { sharedIgnores, sharedRules } from './rules.mjs';
 
 /**
  * Self-contained flat ESLint config for non-Next VELAR packages (e.g.
- * `@velar/ui` and the ui-sandbox consumer). It bundles the plugins it needs, so
+ * `@velar/ui`). It bundles the plugins it needs, so
  * a consumer only has to `export default from '@velar/config/eslint/base'`.
  *
  * apps/web does NOT use this (it would double-register `typescript-eslint`

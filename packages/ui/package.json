@@ -21,6 +21,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@velar/types": "*",
     "lucide-react": "^1.17.0"
   },
   "peerDependencies": {

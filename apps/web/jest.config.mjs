@@ -6,7 +6,7 @@
  *
  * @type {import('jest').Config}
  */
-const ignore = ['/node_modules/', '/.next/', '/dist/', '/tests/visual/'];
+const ignore = ['/node_modules/', '/.next/', '/dist/'];
 
 export default {
   projects: [

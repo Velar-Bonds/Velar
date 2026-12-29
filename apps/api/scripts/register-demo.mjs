@@ -10,7 +10,8 @@ const login = (email, password) => fetch(`${SUPA}/auth/v1/token?grant_type=passw
 const api = (m, p, tok, body) => fetch(API + p, { method: m, headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }).then(j);
 
 const n = Date.now().toString().slice(-6);
-const PASS = 'Test12345!';
+const PASS = process.env.DEMO_PASSWORD;
+if (!PASS) throw new Error('Falta DEMO_PASSWORD en apps/api/.env');
 
 console.log('① Registrar PARTIDO (perspectiva partido) con info completa');
 const partido = await reg({
@@ -28,7 +29,7 @@ const usuario = await reg({
 console.log('    a ', usuario.email, '| rol', usuario.role, '| wallet', usuario.wallet?.slice(0, 8) + '…');
 
 console.log('③ TSE emite un bono A NOMBRE del partido nuevo');
-const tse = await login('tse@velar.cr', 'Velar12345!');
+const tse = await login('tse@velar.cr', process.env.DEMO_PASSWORD);
 const parties = await api('GET', '/parties', tse);
 const party = parties.find(p => p.code === partido.partyId ? false : p.id === partido.partyId) || parties.find(p => p.name === `Partido Demo ${n}`);
 const bond = await api('POST', '/bonds', tse, { bondId: `BD${n}`, issuerPartyId: partido.partyId, documentHash: 'sha256:demo', faceValue: 500000 });

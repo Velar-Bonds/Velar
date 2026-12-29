@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: es
+tone_instructions: "Directo y concreto. Señalá el problema, por qué importa y cómo arreglarlo."
+early_access: false
+
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  review_status: true
+  collapse_walkthrough: true
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - develop
+  path_filters:
+    - "!**/package-lock.json"
+    - "!**/Cargo.lock"
+    - "!**/dist/**"
+    - "!docs/instawards/**"
+  path_instructions:
+    - path: "apps/api/src/**/*.ts"
+      instructions: |
+        - La auth es global: un endpoint solo es público si lleva su decorador a propósito.
+        - Toda acción crítica emite un evento con AuditService.
+        - Nada confía en una transacción firmada por el cliente sin validar su contenido.
+        - Nunca registrar ni devolver llaves secretas.
+    - path: "supabase/migrations/*.sql"
+      instructions: |
+        Una migración ya aplicada no se edita: se crea otra. Toda tabla nueva activa RLS.
+        audit_events es de solo agregar: rechazar cualquier UPDATE o DELETE.
+    - path: "apps/web/**/*.{ts,tsx}"
+      instructions: |
+        - Nunca usar la llave service_role ni datos inventados en pantallas públicas.
+        - Usar componentes de @velar/ui. Textos en español. Funciona en modo claro y oscuro.
+    - path: "contracts/**/*.rs"
+      instructions: "Revisar autorización (require_auth), estados congelados, TTL y que cada error tenga su test."
+    - path: "packages/types/**"
+      instructions: "Es el contrato entre la API y la web: avisar si un cambio rompe a alguno."
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "docs/AGENTS.md"
+      - "CONTRIBUTING.md"
+
+chat:
+  auto_reply: true

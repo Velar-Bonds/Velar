@@ -12,3 +12,9 @@ La lista usa `GET /api/users?page=&limit=&role=&search=` y nunca carga la tabla 
 - `GET /api/users/:id/audit` para historial individual.
 
 No se debe confiar en los controles de la UI para autorización: las rutas aplican RBAC en el backend.
+
+## Cuidados
+
+- Antes de un cambio masivo, filtrar y revisar la selección.
+- El backend rechaza que un admin desactive su propia cuenta.
+- La búsqueda acepta `page`, `limit`, `role` y `search` (nombre o correo).
