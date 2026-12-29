@@ -1,0 +1,6 @@
+# Review is requested automatically when a PR touches these areas.
+/apps/api/src/auth/ @josueazc
+/apps/api/src/escrow/ @josueazc
+/contracts/ @josueazc
+/supabase/ @josueazc
+/.github/ @josueazc

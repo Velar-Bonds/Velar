@@ -22,7 +22,8 @@ if (!url || !key) {
 }
 const db = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
 
-const PASSWORD = 'Velar12345!';
+const PASSWORD = process.env.DEMO_PASSWORD;
+if (!PASSWORD) throw new Error('Falta DEMO_PASSWORD en apps/api/.env');
 const USERS = [
   { email: 'admin@velar.cr',       role: 'admin',       full_name: 'Admin del Sistema' },
   { email: 'tse@velar.cr',         role: 'tse',         full_name: 'Auditor TSE' },

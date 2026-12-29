@@ -254,72 +254,6 @@ npm run build --workspace apps/web
 Las pruebas del cliente usan `fetch` simulado y las pruebas de formularios son puras; ninguna
 requiere Supabase, VELAR DB, wallets ni proveedores externos.
 
-## 11. Lector de contratos (issue #39)
-
-Experiencia de lectura y comprensión del contrato de un bono en lenguaje simple. **Complementa el
-contrato legal; no lo reemplaza.** Consume los endpoints públicos del backend
-(`GET /contracts/:bondId/reader`, `GET /contracts/glossary`).
-
-### Componentes
-
-- `components/contract-reader/ContractReader.tsx` — el lector: resumen arriba, vista
-  cláusula-por-cláusula en lenguaje simple, tooltips de glosario sobre términos resaltados,
-  toggle **Lenguaje simple ⇄ Documento legal**, barra de progreso de lectura, checkpoints de
-  comprensión ("¿Entendiste esta cláusula?") e **imprimir / exportar**. Localizado (es),
-  responsive y accesible (navegación por teclado entre cláusulas con flechas, `aria`, foco visible,
-  definiciones para lector de pantalla, `motion-reduce`). Maneja loading / error / vacío.
-  - Props: `bondId` (requerido), `locale?` (`'es' | 'en'`), `initialReader?` (para fixtures/SSR).
-- `components/contract-reader/ContractReaderDialog.tsx` — modal accesible que monta el lector bajo
-  demanda (usado en las listas de bonos).
-
-### Helpers puros (`lib/contract-reader.ts`)
-
-`createContractReaderClient({ baseUrl, fetch })`, `highlightSegments`, `computeReadingProgress`,
-`plainLanguageText`, `buildExportText`, `glossaryById`. Testeados en `lib/contract-reader.spec.ts`.
-
-### Dónde está integrado
-
-- `app/mis-bonos/` y `app/partido/mis-bonos/` — botón **Contrato** por bono → abre el modal.
-- `app/tse/bono/[tokenId]/` — lector embebido en el detalle del bono.
-- `app/verificar/[id]/` (público) — lector embebido bajo la trazabilidad.
-
-> Nota: el contrato estructurado proviene de la derivación real del epic #38 (ver §16); el backend
-> inyecta el `bondId` solicitado.
-
-## 12. Reporte mensual del partido (issue #40)
-
-Pantallas en `apps/web/app/partido/reportes/` (rol `emisor`). Helpers de UI en
-`lib/reports.ts` (etiquetas de estado/categoría/cumplimiento, formato CRC/fecha,
-espejo cliente del cálculo de vencimiento y `uploadReportFile` multipart).
-
-### Builder multi-paso — `reportes/nuevo`
-Cinco pasos: **Período → Líneas → Archivos → Conciliación → Revisar**.
-- Al pasar de "Período" se crea el borrador (`POST /reports/lifecycle`).
-- Líneas: alta/baja con total corriente y selector de bono declarado
-  (`POST`/`DELETE /reports/lifecycle/:id/line-items`).
-- Archivos: subida multipart (`uploadReportFile`); el backend valida tipo/tamaño,
-  calcula checksum y pasa el antivirus antes de guardar.
-- Conciliación: preview de discrepancias (`GET /reports/lifecycle/:id/reconciliation`)
-  antes de enviar. Se puede enviar con discrepancias; el TSE las verá.
-- Revisar → `POST /reports/lifecycle/:id/submit` y redirige al detalle.
-
-### Detalle e historial — `reportes/[id]`
-`GET /reports/lifecycle/:id` (líneas, archivos, versiones, conciliación).
-- Badge de estado + badge de cumplimiento (vence el 15 del mes siguiente, 5 días
-  de gracia; espejo de la lógica pura del backend).
-- **Timeline de versiones**: cada envío con su estado, fecha, total y resultado de
-  conciliación (los snapshots son inmutables).
-- **Corrección guiada**: si el estado es `observado`, se muestra la observación del
-  TSE, se pueden agregar líneas y **reenviar** (nueva versión, conserva historial).
-
-### Listado — `reportes`
-CTA hacia el builder estructurado, badges de cumplimiento por período y tarjetas
-que enlazan al detalle. Convive con el formulario legacy de reporte de texto libre.
-
-### Estados a manejar
-Localizado (es), responsive y accesible; con estados de carga, vacío y error en cada
-pantalla. Nunca se usa `service_role` ni secretos en el cliente.
-
 ## 13. Explorador de procedencia y trazabilidad (issue #36)
 
 Explora la **historia verificada** de un bono: cadena de propiedad, ciclo de vida de
@@ -413,8 +347,6 @@ Apunta al *source*, nunca a `dist/`.
 `EmptyState`, `Field`, `Input`, `Textarea`, `Select`, `Checkbox`, `Radio`, `Switch`,
 `Stack`, `Cluster`, `Grid`, `Tabs`, `Tooltip`, `Modal`, `ThemeSwitcher`.
 
-Galería viva en **`/design-system`** (cada variante + estado).
-
 ### Lineamiento anti-ad-hoc (obligatorio en código nuevo)
 1. **No** escribas `<button className="...">` a mano → usá `<Button>`.
 2. **No** hardcodees colores (`#0B1739`, `bg-blue-600`, `text-emerald-700`) → usá tokens
@@ -424,7 +356,7 @@ Galería viva en **`/design-system`** (cada variante + estado).
 
 ### Cómo extender
 - Nuevo componente → archivo en `packages/ui/src/`, tipado y accesible (label/aria/focus/reduced-motion),
-  exportado en `index.ts`, y agregado a `/design-system`.
+  exportado en `index.ts`, y con su caso en `primitives.a11y.test.tsx`.
 - Si el componente necesita datos de la app (sesión, país, wallet), **no lo importes desde
   el paquete**: pasalo por prop o por render prop. Una importación desde `packages/ui/` hacia
   `apps/web/` rompe la independencia del paquete.
@@ -434,119 +366,19 @@ Galería viva en **`/design-system`** (cada variante + estado).
   `colorVar('primary')`, etc. — nunca hex literal — para que los gráficos respeten el tema
   claro/oscuro igual que el resto de la UI.
 
-## 15. Dashboard de analítica & BI (issue #44)
-
-Panel de inteligencia de negocio para TSE (`/tse/analytics`, todo el ecosistema) y partido
-(`/partido/analytics`, solo su propia data — el backend la restringe, el frontend no filtra
-por seguridad). KPIs, 5 tipos de gráfico, filtros, drill-down, vistas guardadas y export
-CSV/PDF, todo sobre `GET /analytics/snapshot`.
-
-### Helpers puros — `lib/analytics/`
-- **`query.ts`** — `AnalyticsQuery` ⇄ `URLSearchParams` (`queryToSearchParams`,
-  `searchParamsToQuery`, `queryToQueryString`). Es lo que se guarda como "vista guardada".
-- **`client.ts`** — wrapper delgado sobre `apiFetch`/`apiDownload` (`lib/api.ts`) — no crea
-  un cliente HTTP paralelo: `fetchSnapshot`, `downloadCsv`/`downloadPdf`,
-  `listSavedViews`/`createSavedView`/`deleteSavedView`, `listAlertRules`/`createAlertRule`/
-  `deleteAlertRule`/`evaluateAlertRule`.
-
-### Componentes — `components/analytics/`
-- **`AnalyticsDashboard`** — el árbol completo (KPIs, filtros, charts, embudo, top bonos,
-  cumplimiento), compartido por ambas páginas vía la prop `showPartyControls` (oculta
-  filtro de país/partido en la vista del partido, que siempre ve solo lo suyo).
-- **`KpiCard`**, **`FilterBar`** (fecha desde/hasta, país, partido, estado, bucket),
-  **`SavedViewsMenu`** (listar/guardar/borrar vistas), **`ExportButtons`** (CSV/PDF),
-  **`DrillDownPanel`** — modal (`components/ui/Modal.tsx`) que, al hacer clic en un "top
-  bono", reutiliza los endpoints legados de detalle (`price-history`/`owners`) para mostrar
-  histórico de precios y cadena de propietarios.
-- **`charts/`** — `BarChart`, `LineChart`, `AreaChart`, `PieChart`, `StackedBarChart`
-  (Recharts). Cada uno se apoya en `ChartFrame`, que agrega `role="img"` + `aria-label` y un
-  `<table className="sr-only">` con los mismos datos como fallback de accesibilidad — no hay
-  toggle, siempre está en el DOM.
-
-### Integración
-`TSEShell`/`PartidoShell` ya tienen el link "Análisis" en el nav. RBAC es 100% backend
-(`docs/AGENTS.md` §5): el `AnalyticsScope` que decide qué partido ve qué se resuelve en
-`AnalyticsService.resolveScope`, nunca en el cliente. Sin `service_role` ni secretos en el
-frontend. Estados de carga/vacío/error en cada sección (no pantallas en blanco).
-
-## 16. Gestión de contrato (issue #38)
-
-UI de gestión del motor de inteligencia de contratos: resumen estructurado (monto, obligaciones
-por parte, condiciones, fechas clave, alertas de atención), previsualización del documento
-ensamblado, y navegador de versiones con diff visual. **Complementa el contrato legal y el lector
-en lenguaje simple (#39, §11); no los reemplaza.**
-
-### Helpers puros — `lib/contract-engine.ts`
-`createContractEngineClient({ baseUrl, fetch })` (mismo patrón que `lib/provenance.ts`):
-`getSummary`, `getDocument`, `listTemplates`, `listVersions`, `getVersion`, `diffVersions`,
-`listClauses`. Más `statusLabel`/`statusTone`, `attentionSeverityTone`, `formatContractAmount`
-(reutiliza `formatMoney` de `@velar/types`, nunca muestra "$0" cuando el monto es `unknown`),
-`buildDiffSummary`, `buildDocumentExportText`. Testeados en `lib/contract-engine.spec.ts` contra
-fixtures — sin backend ni credenciales.
-
-### Componentes — `components/contract-engine/`
-- **`ContractSummaryPanel`** — estado, monto, alertas de atención (`Alert` por severidad),
-  obligaciones agrupadas por parte, condiciones y fechas clave (marca "No disponible" cuando el
-  dato es `unknown`, nunca lo inventa).
-- **`ContractDocumentPreview`** — secciones del documento ensamblado; marca visualmente las que
-  tienen parámetros pendientes; **imprimir** (`window.print()`) y **exportar** (texto plano).
-- **`ContractVersionDiffView`** — diff visual agregadas/eliminadas/modificadas/sin cambios,
-  color-coded con `Badge`.
-- **`ContractVersionBrowser`** — lista de versiones con badge de estado (borrador/publicada/
-  archivada) + selector de dos versiones para comparar, monta `ContractVersionDiffView`.
-- **`ContractEngineExplorer`** — contenedor con fetch (resumen, documento, versiones) y `Tabs`
-  (Resumen / Documento / Versiones) que compone lo anterior. Estados de carga/error/vacío en
-  cada pestaña.
-- **`ContractEngineDialog`** — modal (`components/ui/Modal.tsx`) que hospeda el explorer bajo
-  demanda.
-
-### Dónde está integrado
-- `app/tse/bono/[tokenId]/` — explorer embebido en una sección "Gestión de contrato", junto al
-  lector en lenguaje simple.
-- `app/partido/mis-bonos/` — botón **Gestión de contrato** por bono → abre el modal, junto al
-  botón **Contrato** (lector) existente.
-
-Localizado (es), responsive y accesible (hereda foco atrapado/Escape de `Modal`; `Tabs` con
-navegación por teclado). Nunca se usa `service_role` ni secretos en el cliente.
-
-## 17. Design System: docs, accesibilidad y regresión visual (issue #75)
+## 17. Design System: accesibilidad (issue #75)
 
 Capa de calidad para el design system (`@velar/ui`). No cambia el comportamiento de
-los componentes: solo agrega documentación y gates de testing.
-
-### Catálogo vivo — `/design-system`
-`apps/web/app/design-system/page.tsx` demuestra **cada primitiva exportada** por
-`@velar/ui` con sus variantes/estados, un **toggle de tema** (claro/oscuro vía el
-`ThemeSwitcher` real) y un **selector de país** que aplica `data-country` en `<html>`
-para ver el acento de marca por país. Los `Field` van con `htmlFor` + `id` en el
-control (uso accesible correcto).
+los componentes: solo agrega un gate de testing.
 
 ### Accesibilidad — `npm run test` (jest-axe)
 `apps/web/jest.config.mjs` define dos proyectos:
 - **`unit`** (node): los `*.spec.ts` de lógica de siempre.
 - **`a11y`** (jsdom): `*.a11y.test.tsx` que renderizan cada primitiva y corren
-  `axe-core` (`app/design-system/__tests__/primitives.a11y.test.tsx`). Un test de
+  `axe-core` (`components/__tests__/primitives.a11y.test.tsx`). Un test de
   **known-bad** (`known-bad.a11y.test.tsx`) prueba que el gate detecta violaciones
   (`button-name`, `image-alt`), así no se pudre en silencio.
 
 ```bash
 npm run test --workspace apps/web    # unit + a11y
 ```
-
-### Regresión visual — Playwright (gate aparte)
-`apps/web/playwright.config.ts` + `apps/web/tests/visual/` capturan `/design-system`
-(claro y oscuro) y comparan contra baselines commiteados en
-`tests/visual/__screenshots__/`. **No** es parte de `npm run test` (que queda sin
-navegador).
-
-```bash
-npm run test:visual         --workspace apps/web   # compara contra baseline
-npm run test:visual:update  --workspace apps/web   # actualiza baseline a propósito
-```
-
-Requiere el navegador de Playwright una vez: `npx playwright install chromium`.
-Los baselines son **sensibles al SO** (el nombre lleva `-darwin`/`-linux`): un cambio
-visual deliberado se acepta regenerándolos con `test:visual:update`, y el SO que
-posee el baseline (p. ej. el runner de CI) debe regenerar el suyo. El servidor de
-pruebas arranca con `NEXT_PUBLIC_SUPABASE_*` **públicos** placeholder — sin
-credenciales VELAR.

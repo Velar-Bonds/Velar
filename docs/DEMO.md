@@ -8,7 +8,6 @@
 ## 1. Preparar (una sola vez)
 
 ```bash
-cd /Users/josue/VELAR
 npm install
 ```
 
@@ -75,7 +74,7 @@ Eso es la prueba de que el bono vive en la blockchain.
 
 ---
 
-## 3. Usuarios de prueba (password para todos: `Velar12345!`)
+## 3. Usuarios de prueba (contraseña en el gestor del equipo)
 
 | Rol | Email | Qué puede hacer |
 |---|---|---|
@@ -95,7 +94,7 @@ Eso es la prueba de que el bono vive en la blockchain.
 curl -s "https://nqdwmubpnaeukkocrnrs.supabase.co/auth/v1/token?grant_type=password" \
   -H "apikey: sb_publishable_JknXcCiIpETjRHEEhHUbBg_r0cCNo9y" \
   -H "Content-Type: application/json" \
-  -d '{"email":"tse@velar.cr","password":"Velar12345!"}'
+  -d '{"email":"tse@velar.cr","password":"<CONTRASEÑA>"}'
 # copiá el "access_token"
 ```
 

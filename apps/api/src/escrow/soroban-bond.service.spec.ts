@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { Account, Address, Keypair, nativeToScVal } from '@stellar/stellar-sdk';
+import { Account, Address, Keypair, StrKey, nativeToScVal } from '@stellar/stellar-sdk';
 import { SorobanBondService } from './soroban-bond.service';
 import { WalletService } from './wallet.service';
 
@@ -18,7 +18,7 @@ jest.mock('@stellar/stellar-sdk', () => {
 });
 
 const WASM_HASH = 'ab'.repeat(32); // 64 chars hex, como exige `enabled`
-const CONTRACT_ID = `C${'A1B2C3D4E5F6'.repeat(4)}${'789ABC'}`.slice(0, 56);
+const CONTRACT_ID = StrKey.encodeContract(Buffer.alloc(32, 7));
 const PLATFORM_KP = Keypair.random();
 const TSE_KP = Keypair.random();
 const PARTY_KP = Keypair.random();
@@ -287,7 +287,7 @@ describe('SorobanBondService', () => {
       server.getTransaction.mockResolvedValue({ status: 'FAILED' });
 
       await expect(service.setDocumentHash(CONTRACT_ID, DOC_HASH)).rejects.toThrow(
-        'Soroban tx failed: dochash-hash',
+        'Soroban tx failed: tx-hash',
       );
     });
   });

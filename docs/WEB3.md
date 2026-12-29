@@ -104,7 +104,7 @@ Backend (NestJS)
   └── wallet_escrow_Z      a  custodia temporal durante traspasos
 ```
 
-Las llaves privadas viven **sin cifrar** en el servidor: en `STELLAR_WALLETS_JSON` (Vercel), en `.stellar-wallets.json` (local, gitignored) o en la tabla `custody_wallets` de Supabase. Antes de mainnet hay que cifrarlas (AES-256-GCM con la llave maestra en un KMS) o moverlas a un **HSM**.
+Hoy la custodia es solo para testnet. Antes de mainnet, las llaves van cifradas con una llave maestra en un KMS o en un **HSM**.
 
 **Ventaja:** el usuario interactúa con una UI normal (login, botones). No ve llaves, no paga fees directamente.
 **Compromiso:** el backend tiene custodia; si el servidor se compromete, las wallets se comprometen. Mitigable con HSM + multisig.

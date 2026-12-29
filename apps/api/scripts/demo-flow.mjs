@@ -8,7 +8,8 @@
 const API = process.env.API_URL || 'http://localhost:3001/api';
 const SUPA = process.env.SUPABASE_URL;
 const ANON = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_JknXcCiIpETjRHEEhHUbBg_r0cCNo9y';
-const PASS = process.env.DEMO_PASSWORD || 'Velar12345!';
+const PASS = process.env.DEMO_PASSWORD;
+if (!PASS) throw new Error('Falta DEMO_PASSWORD en apps/api/.env');
 
 const jj = async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(JSON.stringify(d)); return d; };
 const login = (email) => fetch(`${SUPA}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: ANON, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: PASS }) }).then(jj).then(x => x.access_token);

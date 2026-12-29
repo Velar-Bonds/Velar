@@ -3,19 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "node ../../scripts/dev.mjs",
-    "dev:next": "next dev",
-    "prebuild": "npm run build --workspace @velar/types && npm run build --workspace @velar/ui",
+    "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "pretypecheck": "npm run build --workspace @velar/types && npm run build --workspace @velar/ui",
     "typecheck": "tsc --noEmit",
-    "doctor": "npx react-doctor@latest",
-    "pretest": "npm run build --workspace @velar/types && npm run build --workspace @velar/ui",
-    "test": "jest --runInBand",
-    "test:visual": "playwright test",
-    "test:visual:update": "playwright test --update-snapshots"
+    "test": "jest --runInBand"
   },
   "dependencies": {
     "@creit.tech/stellar-wallets-kit": "^2.5.0",
@@ -29,11 +22,9 @@
     "ogl": "^1.0.11",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "recharts": "^3.10.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@playwright/test": "^1.48.0",
     "@tailwindcss/postcss": "^4",
     "@testing-library/jest-dom": "^6.5.0",
     "@testing-library/react": "^16.1.0",

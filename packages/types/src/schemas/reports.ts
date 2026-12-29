@@ -1,14 +1,7 @@
 import { z } from 'zod';
 import { idSchema, isoDateSchema, positiveNumberSchema, requiredStringSchema } from './common';
 
-export const reportStatusSchema = z.enum([
-  'enviado',
-  'revisado',
-  'observado',
-  'aprobado',
-  'rechazado',
-  'pendiente_segunda_aprobacion',
-]);
+export const reportStatusSchema = z.enum(['enviado', 'revisado', 'observado', 'aprobado']);
 
 export const createReportRequestSchema = z.object({
   title: requiredStringSchema.max(200),
@@ -23,9 +16,8 @@ export const createReportRequestSchema = z.object({
 );
 
 export const reviewReportRequestSchema = z.object({
-  status: z.enum(['revisado', 'observado', 'aprobado', 'rechazado'], { error: 'validation.enum' }),
+  status: z.enum(['revisado', 'observado', 'aprobado'], { error: 'validation.enum' }),
   notes: z.string().trim().max(2000).optional(),
-  expectedVersion: z.number().int().nonnegative().optional(),
 }).strict();
 
 export const reportRowSchema = z.object({
