@@ -29,6 +29,12 @@ const USDC_ISSUER = STELLAR_NETWORK === 'mainnet' ? USDC_ISSUER_MAINNET : USDC_I
 /** XLM con que la plataforma crea la cuenta emisora de cada bono (2 reservas base + margen). */
 const BOND_ISSUER_STARTING_XLM = '1.5';
 
+/** Límite de trustline de un bono: es una sola unidad. */
+const BOND_TRUSTLINE_LIMIT = '1';
+
+/** Límite de trustline de una moneda (VCRC, USDC): el máximo que permite Stellar. */
+const CURRENCY_TRUSTLINE_LIMIT = '922337203685.4775807';
+
 /**
  * Referencia a un bono: su bond_id (bonos viejos, emitidos por la plataforma) o la
  * fila con su emisora propia (`stellar_issuer_public_key`).
@@ -39,6 +45,7 @@ type StellarBalance = {
   asset_code?: string;
   asset_issuer?: string;
   balance?: string;
+  limit?: string;
 };
 
 type StellarAssetAccount = {
@@ -106,7 +113,7 @@ export class StellarBondService {
   /** Asegura trustline al asset VCRC (usado por TW antes del deploy). */
   async ensureVcrcTrustline(account: string): Promise<void> {
     const vcrc = new Asset('VCRC', this.wallets.issuerAddress!);
-    return this.ensureTrustline(account, vcrc);
+    return this.ensureTrustline(account, vcrc, CURRENCY_TRUSTLINE_LIMIT);
   }
 
   /** Asegura trustline al token del bono (usado por TW antes de liberar al comprador). */
@@ -124,7 +131,7 @@ export class StellarBondService {
 
   /** Asegura trustline USDC en la cuenta indicada. */
   async ensureUsdcTrustline(account: string): Promise<void> {
-    return this.ensureTrustline(account, this.usdcAsset());
+    return this.ensureTrustline(account, this.usdcAsset(), CURRENCY_TRUSTLINE_LIMIT);
   }
 
   /**
@@ -134,7 +141,7 @@ export class StellarBondService {
    */
   async provisionUsdc(buyerAddress: string, amount: number): Promise<string> {
     const usdc = this.usdcAsset();
-    await this.ensureTrustline(buyerAddress, usdc);
+    await this.ensureTrustline(buyerAddress, usdc, CURRENCY_TRUSTLINE_LIMIT);
     const kp = this.wallets.keypairFor(this.wallets.issuerAddress!);
     // La cuenta issuer/platform actúa como reserva de USDC para testnet
     const src = await this.server.loadAccount(this.wallets.issuerAddress!);
@@ -157,13 +164,25 @@ export class StellarBondService {
     return res.hash;
   }
 
-  /** Asegura que `account` confíe en el activo (changeTrust), firmado en custodia. */
-  private async ensureTrustline(account: string, asset: Asset): Promise<void> {
-    if (await this.hasTrustline(account, asset)) return;
-    const kp = this.wallets.keypairFor(account);
+  /**
+   * Asegura que `account` confíe en el activo con al menos `limit` (changeTrust),
+   * firmado en custodia. Un bono es una sola unidad, por eso el límite por defecto es 1;
+   * las monedas (VCRC, USDC) necesitan CURRENCY_TRUSTLINE_LIMIT. Si la trustline ya
+   * existe con un límite menor, lo sube.
+   */
+  private async ensureTrustline(
+    account: string,
+    asset: Asset,
+    limit: string = BOND_TRUSTLINE_LIMIT,
+  ): Promise<void> {
     const src = await this.server.loadAccount(account);
+    const line = src.balances.find(
+      (b: StellarBalance) => b.asset_code === asset.getCode() && b.asset_issuer === asset.getIssuer(),
+    ) as StellarBalance | undefined;
+    if (line && Number(line.limit) >= Number(limit)) return;
+    const kp = this.wallets.keypairFor(account);
     const tx = new TransactionBuilder(src, { fee: BASE_FEE, networkPassphrase: NETWORK_PASSPHRASE })
-      .addOperation(Operation.changeTrust({ asset, limit: '1' }))
+      .addOperation(Operation.changeTrust({ asset, limit }))
       .setTimeout(60)
       .build();
     tx.sign(kp);
@@ -233,7 +252,7 @@ export class StellarBondService {
     const wantsPrice = !!sellerAddress && amount > 0 && sellerAddress !== this.wallets.issuerAddress;
     if (!wantsPrice) return { txHash: '', priceRecorded: false };
     try {
-      await this.ensureTrustline(sellerAddress, vcrc);
+      await this.ensureTrustline(sellerAddress, vcrc, CURRENCY_TRUSTLINE_LIMIT);
     } catch (e) {
       this.logger.warn(`trustline VCRC para vendedor falló: ${(e as Error).message}`);
       return { txHash: '', priceRecorded: false };
@@ -308,7 +327,7 @@ export class StellarBondService {
     await this.ensureTrustline(newOwnerAddress, asset);
     const wantsPrice = !!sellerAddress && !!amount && amount > 0 && sellerAddress !== this.wallets.issuerAddress;
     if (wantsPrice) {
-      try { await this.ensureTrustline(sellerAddress!, vcrc); }
+      try { await this.ensureTrustline(sellerAddress!, vcrc, CURRENCY_TRUSTLINE_LIMIT); }
       catch (e) { this.logger.warn(`trustline VCRC falló: ${(e as Error).message}`); }
     }
 
