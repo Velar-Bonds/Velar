@@ -1,0 +1,448 @@
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap');
+@import "tailwindcss";
+
+/* Tailwind does not scan outside this app, so point it at the package source. */
+@source "../../../packages/ui/src";
+
+@theme {
+  --font-sans: "Inter", sans-serif;
+  --font-display: "Geist", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+
+  --color-primary: #174EA6;
+  --color-primary-container: #2563EB;
+  --color-primary-hover: #1D4ED8;
+  --color-primary-fixed: #EEF5FF;
+  --color-primary-fixed-dim: #8DBBFF;
+  --color-on-primary: #ffffff;
+  --color-institutional: #0B1739;
+  --color-secondary: #52627A;
+  --color-secondary-container: #D9E6F8;
+  --color-tertiary: #174EA6;
+  --color-tertiary-container: #2563EB;
+  --color-background: #F7FAFF;
+  --color-surface: #FFFFFF;
+  --color-surface-variant: #D9E6F8;
+  --color-surface-container: #EEF5FF;
+  --color-surface-container-low: #F1F6FD;
+  --color-surface-container-high: #E6F0FF;
+  --color-surface-container-highest: #D9E6F8;
+  --color-surface-container-lowest: #ffffff;
+  --color-on-surface: #0B1739;
+  --color-on-surface-variant: #52627A;
+  --color-on-background: #0B1739;
+  --color-outline: #B8CBE8;
+  --color-outline-variant: #D9E6F8;
+  --color-inverse-surface: #0B1739;
+  --color-inverse-on-surface: #F7FAFF;
+  --color-error: #B42318;
+  --color-error-container: #FEE4E2;
+  --color-success: #15803D;
+  --color-glass-border: #D9E6F8;
+  --color-secondary-fixed: #EEF5FF;
+
+  --shadow-glass: 0 8px 18px rgba(11, 23, 57, 0.06);
+  --shadow-glass-strong: 0 16px 36px rgba(11, 23, 57, 0.10);
+  --shadow-card: 0 2px 8px rgba(11, 23, 57, 0.06);
+}
+
+:root {
+  /* Tokens que colorVar() promete exponer (components/ui/tokens.ts) pero que
+     Tailwind v4 poda de @theme si ninguna clase utilitaria los referencia
+     (solo se usan vía var() en JS/charts, issue #44). Mismos valores que
+     @theme/[data-theme='dark'] arriba — no son tokens nuevos, solo se
+     garantiza que sobrevivan el build sea cual sea el uso de utilidades. */
+  --color-secondary: #52627A;
+  --color-secondary-container: #D9E6F8;
+  --color-secondary-fixed: #EEF5FF;
+  --color-tertiary: #174EA6;
+  --color-tertiary-container: #2563EB;
+  --color-primary-fixed-dim: #8DBBFF;
+  --color-warning: #B7791F;
+
+  --velar-canvas: #F7FAFF;
+  --velar-section: #EEF5FF;
+  --velar-surface: #FFFFFF;
+  --velar-surface-soft: #F1F6FD;
+  --velar-text: #0B1739;
+  --velar-muted: #52627A;
+  --velar-border: #D9E6F8;
+  --velar-border-strong: #B8CBE8;
+  --velar-success: #15803D;
+  --velar-warning: #B7791F;
+  --velar-error: #B42318;
+  --velar-radius-sm: 8px;
+  --velar-radius-md: 12px;
+  --velar-radius-lg: 16px;
+  --velar-space-2: 8px;
+  --velar-space-3: 12px;
+  --velar-space-4: 16px;
+  --velar-space-5: 20px;
+  --velar-space-6: 24px;
+  --velar-glass: rgba(255, 255, 255, 0.92);
+  --velar-glass-strong: #FFFFFF;
+}
+
+/* ─── Tema oscuro ────────────────────────────────────────────────────────────
+   Sobreescribe las MISMAS variables que usan las utilidades de Tailwind
+   (var(--color-*)) y los helpers .velar-*. No se agregan tokens nuevos: solo
+   cambian los valores según el tema activo en <html data-theme="dark">. */
+[data-theme='dark'] {
+  /* Ídem al comentario del :root claro: garantiza que estos tokens de
+     colorVar() sobrevivan la poda de Tailwind también en modo oscuro. */
+  --color-warning: #E0A82E;
+
+  --color-primary: #8DBBFF;
+  --color-primary-container: #2563EB;
+  --color-primary-hover: #3B82F6;
+  --color-primary-fixed: #16233F;
+  --color-primary-fixed-dim: #1E3766;
+  --color-on-primary: #ffffff;
+  --color-institutional: #E6EDF9;
+  --color-secondary: #9FB2D0;
+  --color-secondary-container: #1E2B47;
+  --color-secondary-fixed: #16233F;
+  --color-tertiary: #8DBBFF;
+  --color-tertiary-container: #2563EB;
+  --color-background: #0B1220;
+  --color-surface: #111A2E;
+  --color-surface-variant: #1E2B47;
+  --color-surface-container: #17223A;
+  --color-surface-container-low: #0F1626;
+  --color-surface-container-high: #1E2B47;
+  --color-surface-container-highest: #26365A;
+  --color-surface-container-lowest: #0B1220;
+  --color-on-surface: #E6EDF9;
+  --color-on-surface-variant: #9FB2D0;
+  --color-on-background: #E6EDF9;
+  --color-outline: #33456B;
+  --color-outline-variant: #26365A;
+  --color-inverse-surface: #E6EDF9;
+  --color-inverse-on-surface: #0B1220;
+  --color-error: #FF6B5E;
+  --color-error-container: #4A1A15;
+  --color-success: #34D399;
+  --color-glass-border: #26365A;
+
+  --velar-canvas: #0B1220;
+  --velar-section: #0F1626;
+  --velar-surface: #111A2E;
+  --velar-surface-soft: #17223A;
+  --velar-text: #E6EDF9;
+  --velar-muted: #9FB2D0;
+  --velar-border: #26365A;
+  --velar-border-strong: #33456B;
+  --velar-success: #34D399;
+  --velar-warning: #E0A82E;
+  --velar-error: #FF6B5E;
+  --velar-glass: rgba(17, 26, 46, 0.78);
+  --velar-glass-strong: #111A2E;
+}
+
+/* ─── Branding por país ──────────────────────────────────────────────────────
+   Reajusta solo el acento primario (botones/enlaces) según <html data-country>.
+   CR es el default y no necesita override. Los tonos mantienen contraste AA con
+   texto blanco tanto en claro como en oscuro. */
+[data-country='CO'] {
+  --color-primary-container: #C2410C;
+  --color-primary-hover: #9A3412;
+}
+[data-country='BR'] {
+  --color-primary-container: #15803D;
+  --color-primary-hover: #166534;
+}
+[data-country='AR'] {
+  --color-primary-container: #0369A1;
+  --color-primary-hover: #075985;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background:
+    radial-gradient(circle at top right, rgba(141, 187, 255, 0.18), transparent 34rem),
+    linear-gradient(135deg, var(--velar-canvas), var(--velar-section));
+  color: var(--color-on-surface);
+  font-family: var(--font-sans);
+}
+.mono-data {
+  font-family: var(--font-mono);
+}
+
+@keyframes velar-fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.velar-fade-in { animation: velar-fade-up .4s ease both; }
+.velar-hover-card { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+.velar-hover-card:hover { transform: translateY(-3px); box-shadow: 0 24px 48px rgba(21,94,239,0.10); }
+
+@media (prefers-reduced-motion: reduce) {
+  .velar-fade-in, .velar-stagger > *, .animate-float { animation: none; }
+  .velar-hover-card { transition: none; }
+}
+/* Form helpers */
+.field-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-on-surface-variant);
+}
+.field-input {
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--color-outline-variant) 40%, transparent);
+  padding: 10px 14px;
+  font-size: 14px;
+  outline: none;
+  transition: border-color .15s, box-shadow .15s;
+  background: white;
+}
+.field-input:focus {
+  border-color: var(--color-primary-container);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary-container) 12%, transparent);
+}
+
+.velar-card {
+  background: var(--velar-surface);
+  border: 1px solid var(--velar-border);
+  border-radius: var(--velar-radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.velar-card-soft {
+  background: var(--velar-surface-soft);
+  border: 1px solid var(--velar-border);
+  border-radius: var(--velar-radius-md);
+}
+
+.velar-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  border: 1px solid var(--velar-border);
+  background: var(--velar-surface-soft);
+  color: var(--velar-text);
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.velar-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--velar-text);
+}
+
+.velar-table thead {
+  background: var(--velar-surface-soft);
+  color: var(--velar-muted);
+}
+
+.velar-table tbody tr {
+  border-top: 1px solid var(--velar-border);
+}
+
+.velar-empty,
+.velar-error-state,
+.velar-loading-state {
+  border: 1px solid var(--velar-border);
+  border-radius: var(--velar-radius-lg);
+  background: var(--velar-surface);
+  color: var(--velar-muted);
+}
+
+.velar-error-state {
+  border-color: color-mix(in srgb, var(--velar-error) 35%, white);
+  background: #FFF7F5;
+  color: var(--velar-error);
+}
+
+.velar-history-line,
+.velar-trace-line,
+.velar-audit-line {
+  position: relative;
+}
+
+.velar-history-line::before,
+.velar-trace-line::before,
+.velar-audit-line::before {
+  content: "";
+  position: absolute;
+  bottom: 8px;
+  left: 15px;
+  top: 8px;
+  width: 1px;
+  background: var(--velar-border);
+}
+/* ─── Sistema de botones VELAR ──────────────────────────────────────────── */
+
+/* Base compartida : altura, tipografía y transiciones consistentes */
+.btn-action, .btn-ghost, .velar-primary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  border: 1px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform .12s cubic-bezier(.2, .8, .2, 1),
+    box-shadow .15s ease,
+    background-color .15s ease,
+    border-color .15s ease,
+    color .15s ease,
+    filter .15s ease;
+}
+
+/* Mejora del primary-button existente (compatibilidad) */
+.velar-primary-button {
+  background: var(--color-primary-container);
+  color: var(--color-on-primary);
+  box-shadow: 0 2px 8px rgba(37,99,235,0.18);
+}
+.velar-primary-button:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(37,99,235,0.20);
+}
+.velar-primary-button:active:not(:disabled) { transform: translateY(0); filter: brightness(0.96); }
+.velar-primary-button:disabled { cursor: not-allowed; opacity: 0.55; transform: none; box-shadow: none; }
+
+/* ─── Acción primaria (Aceptar, Confirmar, Negociar, Publicar) ───────── */
+.btn-action {
+  background: var(--color-primary-container);
+  color: white;
+  box-shadow: 0 2px 8px rgba(37,99,235,0.16);
+}
+.btn-action:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(37,99,235,0.20);
+}
+.btn-action:active:not(:disabled) { transform: translateY(0); filter: brightness(0.95); }
+.btn-action:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
+
+/* Sheen sutil al hover (shine effect) */
+.btn-action::after, .btn-ghost::after {
+  content: "";
+  position: absolute;
+  top: 0; left: -150%;
+  width: 80%; height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+  transform: skewX(-20deg);
+  transition: left .55s ease;
+  pointer-events: none;
+}
+.btn-action:hover:not(:disabled)::after { left: 150%; }
+
+/* Variantes de color para btn-action */
+.btn-success {
+  background: var(--velar-success);
+  box-shadow: 0 2px 8px rgba(21,128,61,0.16);
+}
+.btn-success:hover:not(:disabled) {
+  background: #166534;
+  box-shadow: 0 3px 10px rgba(21,128,61,0.20);
+}
+.btn-danger {
+  background: var(--velar-error);
+  box-shadow: 0 2px 8px rgba(180,35,24,0.16);
+}
+.btn-danger:hover:not(:disabled) {
+  background: #912018;
+  box-shadow: 0 3px 10px rgba(180,35,24,0.20);
+}
+.btn-warn {
+  background: var(--velar-warning);
+  box-shadow: 0 2px 8px rgba(183,121,31,0.16);
+}
+.btn-warn:hover:not(:disabled) {
+  background: #975A16;
+  box-shadow: 0 3px 10px rgba(183,121,31,0.20);
+}
+
+/* ─── Botón secundario (Cancelar, Cerrar) ───────────────────────────── */
+.btn-ghost {
+  background: white;
+  color: var(--color-on-surface-variant);
+  border-color: color-mix(in srgb, var(--color-outline-variant) 55%, transparent);
+  box-shadow: 0 1px 0 rgba(0,0,0,0.02);
+}
+.btn-ghost:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-primary-container) 5%, white);
+  border-color: var(--color-primary-container);
+  color: var(--color-primary-container);
+  transform: translateY(-1px);
+  box-shadow: 0 2px 0 rgba(0,0,0,0.03), 0 6px 14px rgba(21,94,239,0.08);
+}
+.btn-ghost:active:not(:disabled) { transform: translateY(0); }
+.btn-ghost:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Variante "danger ghost" para cancelar (outline rojo) */
+.btn-ghost-danger {
+  color: #be123c;
+  border-color: color-mix(in srgb, #f43f5e 30%, transparent);
+}
+.btn-ghost-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, #f43f5e 6%, white);
+  border-color: #f43f5e;
+  color: #be123c;
+  box-shadow: 0 2px 0 rgba(0,0,0,0.03), 0 6px 14px rgba(244,63,94,0.10);
+}
+
+/* ─── Tamaños ──────────────────────────────────────────────────────────── */
+.btn-sm { height: 30px; padding: 0 12px; font-size: 12px; border-radius: 8px; gap: 5px; }
+.btn-lg { height: 44px; padding: 0 22px; font-size: 14px; border-radius: 12px; gap: 8px; }
+.btn-block { width: 100%; }
+
+/* ─── Loading: pulse ring + spinner ────────────────────────────────────── */
+@keyframes velar-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(21,94,239,0.35), 0 1px 0 rgba(0,0,0,0.05), 0 6px 14px rgba(21,94,239,0.18); }
+  50% { box-shadow: 0 0 0 8px rgba(21,94,239,0), 0 1px 0 rgba(0,0,0,0.05), 0 6px 14px rgba(21,94,239,0.18); }
+}
+.btn-loading { animation: velar-pulse 1.4s ease-in-out infinite; }
+.btn-loading.btn-success { animation-name: velar-pulse-success; }
+.btn-loading.btn-danger { animation-name: velar-pulse-danger; }
+.btn-loading.btn-warn { animation-name: velar-pulse-warn; }
+@keyframes velar-pulse-success {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(5,150,105,0.40), 0 1px 0 rgba(0,0,0,0.06), 0 6px 14px rgba(5,150,105,0.22); }
+  50% { box-shadow: 0 0 0 8px rgba(5,150,105,0), 0 1px 0 rgba(0,0,0,0.06), 0 6px 14px rgba(5,150,105,0.22); }
+}
+@keyframes velar-pulse-danger {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(244,63,94,0.40), 0 1px 0 rgba(0,0,0,0.06), 0 6px 14px rgba(244,63,94,0.22); }
+  50% { box-shadow: 0 0 0 8px rgba(244,63,94,0), 0 1px 0 rgba(0,0,0,0.06), 0 6px 14px rgba(244,63,94,0.22); }
+}
+@keyframes velar-pulse-warn {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(217,119,6,0.40), 0 1px 0 rgba(0,0,0,0.06), 0 6px 14px rgba(217,119,6,0.22); }
+  50% { box-shadow: 0 0 0 8px rgba(217,119,6,0), 0 1px 0 rgba(0,0,0,0.06), 0 6px 14px rgba(217,119,6,0.22); }
+}
+
+.btn-spinner {
+  width: 13px;
+  height: 13px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.65s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Accesibilidad */
+.btn-action:focus-visible, .btn-ghost:focus-visible, .velar-primary-button:focus-visible {
+  outline: 2px solid var(--color-primary-container);
+  outline-offset: 2px;
+}

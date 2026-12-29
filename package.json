@@ -2,23 +2,23 @@
   "name": "velar",
   "version": "1.0.0",
   "private": true,
+  "packageManager": "npm@10.8.2",
+  "engines": {
+    "node": ">=22"
+  },
   "workspaces": [
     "apps/*",
     "packages/*"
   ],
   "scripts": {
-    "dev": "node scripts/dev.mjs",
-    "build": "npm run build --workspaces --if-present",
-    "lint": "npm run lint --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present",
-    "doctor": "npx react-doctor@latest"
+    "dev": "npm run dev --workspace @velar/ui-sandbox",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test"
   },
   "devDependencies": {
-    "@vercel/node": "^5.3.0",
-    "next": "16.2.6",
-    "react-doctor": "^0.3.0",
-    "typescript": "^5.4.0",
-    "vercel": "^54.18.4"
+    "turbo": "^2.11.8",
+    "typescript": "^5.4.0"
   }
 }

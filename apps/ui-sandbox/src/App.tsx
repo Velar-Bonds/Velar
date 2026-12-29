@@ -16,11 +16,7 @@ import {
   type TabItem,
 } from '@velar/ui';
 
-/**
- * Second, real consumer of @velar/ui (issue #76). Everything below is imported
- * purely through the published `@velar/ui` entry point — no cross-app imports
- * into apps/web. If the package's build/exports break, this app fails to build.
- */
+/** Gallery for working on @velar/ui without the full app. */
 const tabs: TabItem[] = [
   {
     id: 'primitives',
@@ -55,8 +51,8 @@ const tabs: TabItem[] = [
     id: 'feedback',
     label: 'Feedback',
     content: (
-      <Alert tone="info" title="Reusable outside apps/web">
-        This sandbox renders @velar/ui straight from its published exports.
+      <Alert tone="info" title="Shared components">
+        This gallery renders @velar/ui on its own.
       </Alert>
     ),
   },

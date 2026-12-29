@@ -18,9 +18,11 @@
   "scripts": {
     "build": "tsc",
     "lint": "eslint src",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "jest"
   },
   "dependencies": {
+    "@velar/types": "*",
     "lucide-react": "^1.17.0"
   },
   "peerDependencies": {
@@ -28,10 +30,21 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@testing-library/dom": "^10.4.0",
+    "@testing-library/jest-dom": "^6.5.0",
+    "@testing-library/react": "^16.1.0",
+    "@types/jest": "^30.0.0",
+    "@types/jest-axe": "^3.5.9",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@velar/config": "*",
     "eslint": "^9",
+    "jest": "^30.0.0",
+    "jest-axe": "^9.0.0",
+    "jest-environment-jsdom": "^30.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "ts-jest": "^29.2.5",
     "typescript": "^5"
   }
 }

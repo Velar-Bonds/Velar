@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "ignoreDeprecations": "5.0",
+    "allowJs": true,
+    "declaration": false,
+    "types": ["jest", "node"],
+    "paths": { "@velar/ui": ["./src/index.ts"] }
+  },
+  "include": ["src", "tests", "jest.setup.ts"]
+}

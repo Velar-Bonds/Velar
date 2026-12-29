@@ -1,7 +1,7 @@
 # @velar/config
 
 Shared ESLint and TypeScript configuration for the VELAR monorepo, so every
-consumer (`apps/web`, `packages/ui`, the `ui-sandbox` example, …) gets the same
+consumer (the web app, `packages/ui`, …) gets the same
 rules instead of duplicating them.
 
 ## TypeScript
@@ -32,11 +32,11 @@ rules instead of duplicating them.
   ```
 
 - `@velar/config/eslint/rules` — plugin-agnostic `sharedRules` + `sharedIgnores`
-  for **apps/web**, which already loads `typescript-eslint` through
+  for **the web app**, which already loads `typescript-eslint` through
   `eslint-config-next` and would otherwise double-register the plugin.
 
   ```js
-  // apps/web/eslint.config.mjs
+  // eslint.config.mjs
   import { sharedRules, sharedIgnores } from '@velar/config/eslint/rules';
   export default [ ...next, { ignores: sharedIgnores }, { rules: sharedRules } ];
   ```

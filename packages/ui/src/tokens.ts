@@ -1,13 +1,13 @@
 /**
  * VELAR — Design tokens (fuente de verdad tipada)
  * ================================================
- * Espejo en TypeScript de las variables CSS declaradas en `app/globals.css`.
+ * Espejo en TypeScript de las variables CSS declaradas en `apps/ui-sandbox/src/styles.css`.
  * Los VALORES viven en el CSS (`@theme` + `:root`) para que theming (claro/oscuro
  * y branding por país) funcione en runtime cambiando las variables. Este módulo
  * expone los MISMOS nombres de forma tipada para consumir tokens desde TS/JS
  * (charts, estilos inline, lógica) sin hardcodear hex ni px sueltos.
  *
- * Regla: si agregás un token, declaralo en `globals.css` y acá con el mismo nombre.
+ * Regla: si agregás un token, declaralo en `styles.css` y acá con el mismo nombre.
  * No dupliques valores que puedan divergir: para colores temáticos usá
  * `cssVar('--color-...')`, no el hex literal.
  */

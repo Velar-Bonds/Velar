@@ -10,8 +10,7 @@
 # Uso:
 #   ./scripts/soroban-deploy-wasm.sh [identity_name]
 #
-# Después de correr este script, copiá las dos líneas que imprime al final
-# en apps/api/.env y reiniciá el backend.
+# Al final imprime el hash del WASM y la dirección de la identidad usada.
 # ─────────────────────────────────────────────────────────────────────────────
 
 set -euo pipefail
@@ -48,10 +47,9 @@ TSE_ADDRESS=$(stellar keys address "$IDENTITY")
 
 echo ""
 echo "─────────────────────────────────────────────────────────────────────"
-echo "✓ WASM subido. Agregá esto a apps/api/.env :"
+echo "✓ WASM subido."
 echo ""
 echo "SOROBAN_VELAR_BOND_WASM_HASH=$WASM_HASH"
 echo "SOROBAN_TSE_ADDRESS=$TSE_ADDRESS"
 echo ""
-echo "Y reiniciá el backend (npm run start en apps/api)."
 echo "─────────────────────────────────────────────────────────────────────"

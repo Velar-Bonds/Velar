@@ -3,15 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Second consumer of @velar/ui — proves the package is reusable outside apps/web (issue #76).",
+  "description": "Gallery of @velar/ui components, running on its own.",
   "scripts": {
     "dev": "vite",
-    "prebuild": "npm run build --workspace @velar/ui",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint src",
-    "pretypecheck": "npm run build --workspace @velar/ui",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "predev": "npm run build --workspace @velar/types && npm run build --workspace @velar/ui"
   },
   "dependencies": {
     "@velar/ui": "*",
@@ -19,11 +18,13 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@velar/config": "*",
     "@vitejs/plugin-react": "^4.3.0",
     "eslint": "^9",
+    "tailwindcss": "^4",
     "typescript": "^5",
     "vite": "^6.0.0"
   }
