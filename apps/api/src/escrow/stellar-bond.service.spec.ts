@@ -27,7 +27,7 @@ describe('StellarBondService', () => {
   const BUYER = Keypair.random().publicKey();
   const SELLER = Keypair.random().publicKey();
 
-  function mockAccount(balances: Array<{ asset_code?: string; asset_issuer?: string; balance?: string }> = []) {
+  function mockAccount(balances: Array<{ asset_code?: string; asset_issuer?: string; balance?: string; limit?: string }> = []) {
     // Account real (con sequenceNumber) para que TransactionBuilder funcione.
     return Object.assign(new Account(Keypair.random().publicKey(), '1'), { balances });
   }
@@ -203,6 +203,49 @@ describe('StellarBondService', () => {
       const result = await service.recordPrice('bond-1', 10, SELLER);
       expect(result).toEqual({ txHash: '', priceRecorded: false });
       expect(submitTransactionMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('trustline limits', () => {
+    const MAX_LIMIT = '922337203685.4775807';
+    const bond = { bond_id: 'BOND-1', stellar_issuer_public_key: Keypair.random().publicKey() };
+
+    /** Operaciones changeTrust enviadas, como { code, limit }. */
+    function submittedTrustlines() {
+      return submitTransactionMock.mock.calls
+        .flatMap(([tx]) => tx.operations)
+        .filter((op: { type: string }) => op.type === 'changeTrust')
+        .map((op: { line: Asset; limit: string }) => ({ code: op.line.getCode(), limit: Number(op.limit) }));
+    }
+
+    it('opens the seller VCRC trustline with room for the sale price on release', async () => {
+      const result = await service.releaseFromEscrow(bond, BUYER, 480000, SELLER);
+      expect(result).toEqual({ txHash: 'TXHASH', priceRecorded: true });
+      expect(submittedTrustlines()).toEqual([
+        { code: 'BOND1', limit: 1 },
+        { code: 'VCRC', limit: Number(MAX_LIMIT) },
+      ]);
+    });
+
+    it('raises a VCRC trustline that was opened with limit 1', async () => {
+      loadAccountMock.mockResolvedValue(
+        mockAccount([{ asset_code: 'VCRC', asset_issuer: ISSUER, balance: '0.0000000', limit: '1.0000000' }]),
+      );
+      await service.ensureVcrcTrustline(SELLER);
+      expect(submittedTrustlines()).toEqual([{ code: 'VCRC', limit: Number(MAX_LIMIT) }]);
+    });
+
+    it('does not touch a trustline that already has enough limit', async () => {
+      loadAccountMock.mockResolvedValue(
+        mockAccount([{ asset_code: 'VCRC', asset_issuer: ISSUER, balance: '0.0000000', limit: MAX_LIMIT }]),
+      );
+      await service.ensureVcrcTrustline(SELLER);
+      expect(submitTransactionMock).not.toHaveBeenCalled();
+    });
+
+    it('opens USDC trustlines with the currency limit', async () => {
+      await service.ensureUsdcTrustline(BUYER);
+      expect(submittedTrustlines()).toEqual([{ code: 'USDC', limit: Number(MAX_LIMIT) }]);
     });
   });
 
