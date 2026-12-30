@@ -143,7 +143,10 @@ export class ExplorerService {
     };
   }
 
-  /** Detalle completo de un bono: partido, dueño, historial de transferencias y contratos on-chain. */
+  /**
+   * Detalle público de un bono: partido, dueño, historial de transferencias y contratos on-chain.
+   * Es una ruta sin cuenta: no devolver correos ni otros datos de contacto.
+   */
   async findBondDetail(bondId: string) {
     const db = this.supabase.admin;
     const issuer = this.wallets.platformAddress ?? '';
@@ -152,7 +155,7 @@ export class ExplorerService {
       .from('bonds')
       .select(
         'token_id, bond_id, status, face_value, currency, document_hash, soroban_contract_id, stellar_issuer_public_key, created_at, updated_at, ' +
-          'parties(name, code, stellar_wallet), profiles!bonds_current_owner_fkey(id, full_name, email, stellar_wallet)',
+          'parties(name, code, stellar_wallet), profiles!bonds_current_owner_fkey(id, full_name, stellar_wallet)',
       )
       .eq('bond_id', bondId)
       .maybeSingle();
@@ -164,8 +167,8 @@ export class ExplorerService {
       .from('transfers')
       .select(
         'id, status, amount, escrow_contract_id, payment_evidence_hash, created_at, updated_at, ' +
-          'from_profile:profiles!transfers_from_owner_fkey(id, full_name, email), ' +
-          'to_profile:profiles!transfers_to_owner_fkey(id, full_name, email)',
+          'from_profile:profiles!transfers_from_owner_fkey(id, full_name), ' +
+          'to_profile:profiles!transfers_to_owner_fkey(id, full_name)',
       )
       .eq('bond_token_id', b.token_id)
       .order('created_at', { ascending: true });
@@ -193,7 +196,7 @@ export class ExplorerService {
         ? { name: b.parties.name, code: b.parties.code, wallet: b.parties.stellar_wallet ?? null }
         : null,
       current_owner: b.profiles
-        ? { id: b.profiles.id, name: b.profiles.full_name, email: b.profiles.email, wallet: b.profiles.stellar_wallet ?? null }
+        ? { id: b.profiles.id, name: b.profiles.full_name, wallet: b.profiles.stellar_wallet ?? null }
         : null,
       asset_url: explorerAssetUrl(assetCode(b.bond_id), b.stellar_issuer_public_key || issuer),
       soroban_contract_id: b.soroban_contract_id,

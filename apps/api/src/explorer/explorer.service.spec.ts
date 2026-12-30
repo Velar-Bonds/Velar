@@ -132,7 +132,11 @@ describe('ExplorerService', () => {
       const result = await service.findBondDetail('B-1');
 
       expect(result.party).toEqual({ name: 'Partido X', code: 'PX', wallet: 'GPARTY' });
-      expect(result.current_owner).toEqual({ id: 'u1', name: 'Juan', email: 'j@x.com', wallet: 'GUSER' });
+      expect(result.current_owner).toEqual({ id: 'u1', name: 'Juan', wallet: 'GUSER' });
+      expect(JSON.stringify(result)).not.toContain('@x.com');
+      for (const { value } of fromMock.mock.results) {
+        expect(value.select).not.toHaveBeenCalledWith(expect.stringContaining('email'));
+      }
       expect(result.soroban_contract_url).toContain('C1');
       expect(result.trustless_work_contracts).toEqual([
         { transfer_id: 'tr-1', status: 'liberada', contract_id: 'ESC1', url: expect.stringContaining('ESC1') },
