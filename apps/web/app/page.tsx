@@ -513,7 +513,7 @@ export default function LandingPage() {
             {[
               { title: 'Producto', items: [['Proceso','#proceso'],['Historial','#historial'],['Consulta pública','/explorer']] },
               { title: 'On-chain', items: [['Ledger público','/explorer'],['Asset VCRC','/explorer#vcrc'],['Documentación','#'],['API','#']] },
-              { title: 'Legal',    items: [['Términos de uso','#'],['Política de privacidad','#'],['Transparencia','#']] },
+              { title: 'Legal',    items: [['Términos de uso','/terminos'],['Política de privacidad','/privacidad'],['Transparencia','#']] },
             ].map((col) => (
               <div key={col.title}>
                 <p className="mb-4 text-[12px] font-semibold uppercase tracking-wide text-slate-500">{col.title}</p>
