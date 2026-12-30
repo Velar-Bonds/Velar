@@ -18,7 +18,7 @@ type BondDetail = {
   created_at: string;
   updated_at: string;
   party: { name: string; code: string; wallet: string | null } | null;
-  current_owner: { id: string; name: string | null; email: string; wallet: string | null } | null;
+  current_owner: { id: string; name: string | null; wallet: string | null } | null;
   asset_url: string;
   soroban_contract_id: string | null;
   soroban_contract_url: string | null;
@@ -141,7 +141,6 @@ export default function BondDetailPage() {
                 {data.current_owner ? (
                   <>
                     <p className="text-lg font-bold text-slate-900" style={{ fontFamily: 'Geist, sans-serif' }}>{data.current_owner.name ?? 'Sin nombre'}</p>
-                    <p className="text-[13px] text-slate-500">{data.current_owner.email}</p>
                     {data.current_owner.wallet && <p className="mt-2 font-mono text-[11px] text-slate-400">{shortKey(data.current_owner.wallet)}</p>}
                   </>
                 ) : (

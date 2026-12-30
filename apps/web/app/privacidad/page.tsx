@@ -25,7 +25,7 @@ export default function PrivacidadPage() {
         <p>Para crear tu cuenta, mostrar quién tiene cada bono y mantener el registro de auditoría.</p>
       </LegalSection>
       <LegalSection title="Qué es público">
-        <p>El explorador muestra, sin pedir cuenta, el nombre, el correo y la dirección de Stellar de quien tiene cada bono, y el nombre de quienes participaron en cada traspaso.</p>
+        <p>El explorador muestra, sin pedir cuenta, el nombre y la dirección de Stellar de quien tiene cada bono, y el nombre de quienes participaron en cada traspaso.</p>
         <p>Las transacciones quedan en la red de pruebas de Stellar. Cualquiera puede ver las direcciones, los bonos y las fechas, y VELAR no puede borrarlas.</p>
       </LegalSection>
       <LegalSection title="Dónde se guardan">
