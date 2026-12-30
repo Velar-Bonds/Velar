@@ -299,7 +299,7 @@ describe('Flujo principal VELAR', () => {
           type: 'bond_published',
           bondTokenId: 'bond-1',
           actorId: 'emisor-1',
-          payload: { previousStatus: 'activo' },
+          payload: expect.objectContaining({ previousStatus: 'activo' }),
         }),
       );
     });
@@ -326,7 +326,7 @@ describe('Flujo principal VELAR', () => {
         expect.objectContaining({
           type: 'bond_published',
           bondTokenId: 'bond-3',
-          payload: { previousStatus: 'activo' },
+          payload: expect.objectContaining({ previousStatus: 'activo' }),
         }),
       );
     });

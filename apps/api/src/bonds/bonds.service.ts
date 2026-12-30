@@ -340,6 +340,9 @@ export class BondsService {
   /** TSE aprueba una solicitud  a  crea el bono con los datos del partido. */
   async approveRequest(requestId: string, actorId: string, actorRole: Role) {
     this.logger.log(`approveRequest: actorId=${actorId} actorRole=${JSON.stringify(actorRole)}`);
+    if (!AUTHORITY.includes(actorRole)) {
+      throw new ForbiddenException('Solo el TSE puede aprobar solicitudes');
+    }
     const { data: req, error: reqErr } = await this.supabase.admin
       .from('bond_requests').select('*, parties(*)').eq('id', requestId).single();
     if (reqErr || !req) throw new NotFoundException('Solicitud no encontrada');
@@ -430,6 +433,9 @@ export class BondsService {
 
   /** TSE rechaza una solicitud. */
   async rejectRequest(requestId: string, reason: string, actorId: string, actorRole: Role) {
+    if (!AUTHORITY.includes(actorRole)) {
+      throw new ForbiddenException('Solo el TSE puede rechazar solicitudes');
+    }
     const { data: req, error: findError } = await this.supabase.admin
       .from('bond_requests')
       .select('id, bond_token_id, requested_by')
