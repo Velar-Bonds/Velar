@@ -56,7 +56,7 @@ export class TrustlessWorkService {
     unsignedXdr: string,
     signerAddress: string,
   ): Promise<{ txHash: string; ledger?: number; contractId?: string }> {
-    const kp = this.wallets.keypairFor(signerAddress);
+    const kp = await this.wallets.keypairFor(signerAddress);
     const tx = TransactionBuilder.fromXDR(unsignedXdr, NETWORK_PASSPHRASE);
     tx.sign(kp);
     const signedXdr = tx.toXDR();

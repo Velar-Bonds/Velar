@@ -81,7 +81,7 @@ export class SorobanBondService {
     }
 
     const sourceAddress = this.wallets.platformAddress!;
-    const sourceKp = this.wallets.keypairFor(sourceAddress);
+    const sourceKp = await this.wallets.keypairFor(sourceAddress);
 
     // Soroban limita las funciones a 10 parámetros, así que el constructor
     // recibe `(tse, args)` donde `args` es un struct InitArgs.
@@ -156,7 +156,7 @@ export class SorobanBondService {
     }
 
     const contract = new Contract(contractId);
-    const sourceKp = this.wallets.keypairFor(this.wallets.platformAddress!);
+    const sourceKp = await this.wallets.keypairFor(this.wallets.platformAddress!);
 
     const op = contract.call(
       'set_document_hash',

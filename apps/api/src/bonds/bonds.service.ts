@@ -115,15 +115,7 @@ export class BondsService {
     let partyWallet = party?.stellar_wallet ?? null;
     if (!partyWallet) {
       try {
-        const wallet = await this.wallets.createWalletRecord(`party:${party?.code ?? partyId}`);
-        partyWallet = wallet.publicKey;
-        await this.supabase.admin.from('parties').update({
-          stellar_wallet: wallet.publicKey,
-          stellar_wallet_status: wallet.status,
-          stellar_network: wallet.network,
-          stellar_created_at: new Date().toISOString(),
-          stellar_wallet_error: wallet.error ?? null,
-        }).eq('id', partyId);
+        partyWallet = await this.wallets.ensureAssignedWallet('parties', partyId, `party:${party?.code ?? partyId}`);
       } catch (e) {
         this.logger.warn(`partyOwner wallet failed: ${(e as Error).message}`);
       }
@@ -153,14 +145,7 @@ export class BondsService {
       .from('profiles').select('stellar_wallet, email').eq('id', profileId).single();
     if (data?.stellar_wallet) return data.stellar_wallet;
     try {
-      const pk = await this.wallets.createWallet(data?.email ?? profileId);
-      await this.supabase.admin.from('profiles').update({
-        stellar_wallet: pk,
-        stellar_wallet_status: 'created',
-        stellar_network: 'testnet',
-        stellar_created_at: new Date().toISOString(),
-      }).eq('id', profileId);
-      return pk;
+      return await this.wallets.ensureAssignedWallet('profiles', profileId, data?.email ?? profileId);
     } catch (e) {
       this.logger.warn(`ensureWallet falló: ${(e as Error).message}`);
       return null;
