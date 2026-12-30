@@ -142,7 +142,7 @@ export class StellarBondService {
   async provisionUsdc(buyerAddress: string, amount: number): Promise<string> {
     const usdc = this.usdcAsset();
     await this.ensureTrustline(buyerAddress, usdc, CURRENCY_TRUSTLINE_LIMIT);
-    const kp = this.wallets.keypairFor(this.wallets.issuerAddress!);
+    const kp = await this.wallets.keypairFor(this.wallets.issuerAddress!);
     // La cuenta issuer/platform actúa como reserva de USDC para testnet
     const src = await this.server.loadAccount(this.wallets.issuerAddress!);
     const hasTrustline = await this.hasTrustline(this.wallets.issuerAddress!, usdc);
@@ -180,7 +180,7 @@ export class StellarBondService {
       (b: StellarBalance) => b.asset_code === asset.getCode() && b.asset_issuer === asset.getIssuer(),
     ) as StellarBalance | undefined;
     if (line && Number(line.limit) >= Number(limit)) return;
-    const kp = this.wallets.keypairFor(account);
+    const kp = await this.wallets.keypairFor(account);
     const tx = new TransactionBuilder(src, { fee: BASE_FEE, networkPassphrase: NETWORK_PASSPHRASE })
       .addOperation(Operation.changeTrust({ asset, limit }))
       .setTimeout(60)
@@ -191,7 +191,7 @@ export class StellarBondService {
 
   /** Paga 1 unidad del activo de `from` a `to`, firmado por `from` (custodia). */
   private async payOne(from: string, to: string, asset: Asset, memoText?: string): Promise<{ txHash: string; ledger: number }> {
-    const kp = this.wallets.keypairFor(from);
+    const kp = await this.wallets.keypairFor(from);
     const src = await this.server.loadAccount(from);
     const builder = new TransactionBuilder(src, { fee: BASE_FEE, networkPassphrase: NETWORK_PASSPHRASE })
       .addOperation(Operation.payment({ destination: to, asset, amount: '1' }))
@@ -232,7 +232,7 @@ export class StellarBondService {
       .addMemo(Memo.text(`VELAR:issue:${bondId}`.slice(0, 28)))
       .setTimeout(60)
       .build();
-    tx.sign(this.wallets.keypairFor(platform), this.wallets.keypairFor(ownerAddress), issuerKp);
+    tx.sign(await this.wallets.keypairFor(platform), await this.wallets.keypairFor(ownerAddress), issuerKp);
 
     const res = await this.server.submitTransaction(tx);
     this.logger.log(`Bono ${bondId} emitido on-chain  a  ${ownerAddress}, emisora ${issuerKp.publicKey()} bloqueada (${res.hash})`);
@@ -257,7 +257,7 @@ export class StellarBondService {
       this.logger.warn(`trustline VCRC para vendedor falló: ${(e as Error).message}`);
       return { txHash: '', priceRecorded: false };
     }
-    const issuerKp = this.wallets.keypairFor(this.wallets.issuerAddress!);
+    const issuerKp = await this.wallets.keypairFor(this.wallets.issuerAddress!);
     const issuerSrc = await this.server.loadAccount(this.wallets.issuerAddress!);
     const tx = new TransactionBuilder(issuerSrc, { fee: BASE_FEE, networkPassphrase: NETWORK_PASSPHRASE })
       .addOperation(Operation.payment({
@@ -331,8 +331,8 @@ export class StellarBondService {
       catch (e) { this.logger.warn(`trustline VCRC falló: ${(e as Error).message}`); }
     }
 
-    const issuerKp = this.wallets.keypairFor(this.wallets.issuerAddress!);
-    const escrowKp = this.wallets.keypairFor(this.wallets.escrowAddress!);
+    const issuerKp = await this.wallets.keypairFor(this.wallets.issuerAddress!);
+    const escrowKp = await this.wallets.keypairFor(this.wallets.escrowAddress!);
     const escrowSrc = await this.server.loadAccount(this.wallets.escrowAddress!);
     const memo = amount ? `sold:${amount}CRC` : `sold:${bondId}`;
 
@@ -463,7 +463,7 @@ export class StellarBondService {
     const tx = builder.addMemo(Memo.text(`dvp:${bondId}`.slice(0, 28))).setTimeout(300).build();
 
     // Co-firma la op del bono con la llave custodial del vendedor.
-    tx.sign(this.wallets.keypairFor(sellerAddress));
+    tx.sign(await this.wallets.keypairFor(sellerAddress));
     return tx.toXDR();
   }
 }

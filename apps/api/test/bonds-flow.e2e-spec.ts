@@ -118,7 +118,7 @@ function mockWallets(): WalletService {
     issuerAddress: 'GISSUER',
     escrowAddress: 'GESCROW',
     platformAddress: 'GPLATFORM',
-    createWallet: jest.fn(async () => 'GNEW123'),
+    ensureAssignedWallet: jest.fn(async () => 'GNEW123'),
     keypairFor: jest.fn(),
     hasKeyFor: () => true,
   } as any;

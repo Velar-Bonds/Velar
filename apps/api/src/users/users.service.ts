@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { Injectable, BadRequestException, ForbiddenException, Logger } from '@nestjs/common';
 import { SupabaseService } from '../common/supabase/supabase.service';
 import { WalletService } from '../escrow/wallet.service';
 import { AuditService } from '../audit/audit.service';
@@ -23,6 +23,8 @@ type ProfileRow = {
 
 @Injectable()
 export class UsersService {
+  private readonly logger = new Logger(UsersService.name);
+
   constructor(
     private supabase: SupabaseService,
     private wallets: WalletService,
@@ -39,24 +41,12 @@ export class UsersService {
 
   private async ensureProfileWallet(profile: ProfileRow) {
     try {
-      const wallet = await this.wallets.createWalletRecord(profile.email ?? profile.id);
-      const patch = {
-        stellar_wallet: wallet.publicKey,
-        stellar_wallet_status: wallet.status,
-        stellar_network: wallet.network,
-        stellar_created_at: new Date().toISOString(),
-        stellar_wallet_error: wallet.error ?? null,
-      };
-      const { data, error } = await this.supabase.admin
-        .from('profiles').update(patch).eq('id', profile.id).select('*, parties(*)').single();
-      if (error) {
-        const fallback = { stellar_wallet: wallet.publicKey };
-        const { data: fallbackData } = await this.supabase.admin
-          .from('profiles').update(fallback).eq('id', profile.id).select('*, parties(*)').single();
-        return fallbackData ?? { ...profile, ...fallback };
-      }
-      return data;
-    } catch {
+      await this.wallets.ensureAssignedWallet('profiles', profile.id, profile.email ?? profile.id);
+      const { data } = await this.supabase.admin
+        .from('profiles').select('*, parties(*)').eq('id', profile.id).single();
+      return data ?? profile;
+    } catch (e) {
+      this.logger.warn(`No se pudo asignar cuenta a ${profile.id}: ${(e as Error).message}`);
       return profile;
     }
   }
