@@ -31,6 +31,7 @@ jobs:
       - run: npm ci
       - run: npx turbo run lint typecheck
       - run: npx turbo run test --concurrency=1
+      - run: npm run test:e2e --workspace=apps/api
 
   build:
     name: Build
